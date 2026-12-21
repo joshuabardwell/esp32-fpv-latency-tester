@@ -1,0 +1,23 @@
+# label: Synthetic fixture (not a real measurement)
+# recorded: 2026-12-21T13:30:00
+# port: COM_TEST
+# info fw=0.1.0 board=esp32dev stimulus_gpio=19 sensor_gpio=34 sensor_adc=ADC1_CH6 r_load=100k adc_bits=12 atten=12dB
+# info rate_hz=24000 sample_us=41.7
+# info params mode=rise win_us=1000 delta=40 k=6 hold_us=300 offset_us=150 bridge_us=10000 baseline_ms=50 dark=0 bright=0 gap_ms=400-900 timeout_ms=300 post_ms=20 stream_ms=20
+# info end
+# run start n=12 mode=rise win_us=1000 delta=40 k=6 hold_us=300 offset_us=150 bridge_us=10000 baseline_ms=50 dark=0 bright=0 gap_ms=400-900 timeout_ms=300 post_ms=20 stream_ms=20
+# run kind=run fw=0.1.0
+trial,status,raw_us,latency_us,baseline,peak
+1,ok,30150,30000,310,2480
+2,ok,32150,32000,312,2490
+3,timeout,,,,
+4,ok,28150,28000,309,2475
+5,ok,35150,35000,311,2488
+6,ok,31150,31000,310,2482
+7,ok,29150,29000,308,2479
+8,ok,33150,33000,312,2491
+9,ok,34150,34000,311,2486
+10,timeout,,,,
+11,ok,30150,30000,310,2484
+12,ok,32650,32500,309,2483
+# run end ok=10 timeout=2
