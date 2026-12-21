@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.1.3"
 
 // ---------------------------------------------------------------------------
 // Wiring (see README.md)
@@ -16,19 +16,25 @@
 //
 // The photodiode is reverse-biased: photocurrent x R_load = voltage at GPIO34,
 // so a brighter screen reads higher. R_load is a hardware choice, not a setting:
-//   100k  default
-//   larger (220k, 470k)  more swing on a dim screen; `cal` warns if swing < 200
-//   smaller (47k)        if `cal` reports the bright level saturating (> 3900)
-// Larger R_load also slows the sensor (RC with the BPW34's ~70 pF): 470k is
-// still ~33 us, far below a 1 ms latency bin.
+//   2M    default for goggles (two 1M in series); 500k read 0 through a G3 eyepiece
+//   smaller (1M, 470k)   if the bright level saturates (> 3900), e.g. on a monitor
+// Larger R_load also slows the sensor (RC with the BPW34's capacitance). At 2M
+// with the LED dimmed to goggle level, the first sample (~25 us) already read 304
+// counts, well past the 40-count threshold; the zero test matched 500k (21 us).
 // ---------------------------------------------------------------------------
 constexpr int PIN_STIMULUS = 19;
 constexpr int PIN_SENSOR = 34;          // Must stay on ADC1 (ADC2 conflicts with Wi-Fi).
 constexpr int SENSOR_ADC1_CHANNEL = 6;  // GPIO34 = ADC1_CH6; change both together
 constexpr const char *SENSOR_ADC = "ADC1_CH6";
-constexpr const char *R_LOAD_NOTE = "100k";  // what the README wiring assumes; edit if you change it
+constexpr const char *R_LOAD_NOTE = "2M";  // what the README wiring assumes; edit if you change it
 
 constexpr uint32_t SERIAL_BAUD = 115200;
+
+// `set led_duty` dims the stimulus with PWM (8-bit, so 255 is the top of the range,
+// and 255 means plain fully-on). 250 kHz = 4 us per pulse, far shorter than the
+// sensor's RC time constant, so the sensor sees a steady level.
+constexpr uint8_t LED_PWM_CHANNEL = 0;
+constexpr uint32_t LED_PWM_HZ = 250000;
 
 // Trial runner defaults (all settable with `set`)
 constexpr uint32_t DEFAULT_TRIALS = 250;

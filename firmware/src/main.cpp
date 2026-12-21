@@ -81,7 +81,37 @@ static volatile uint32_t g_stream_ms = DEFAULT_STREAM_MS;
 static lat::Detector g_det(2048, 1024);  // baseline: 50 ms at up to 40 kHz
 static uint32_t g_hist[4096];            // cal histogram
 
-static inline void stimulus(bool on) { digitalWrite(PIN_STIMULUS, on ? HIGH : LOW); }
+// Stimulus brightness. 255 = fully on through a plain pin write (the default).
+// Below 255 the pin is handed to the LEDC PWM block at LED_PWM_HZ; the
+// photodiode's RC time constant (~0.1 ms at 2M) smooths the pulses into a
+// steady level. Used to match the zero test's light level to a dim screen.
+static volatile uint8_t g_led_duty = 255;
+static bool g_led_pwm = false;
+
+static inline void stimulus(bool on) {
+  if (g_led_pwm) {
+    ledcWrite(LED_PWM_CHANNEL, on ? g_led_duty : 0);
+  } else {
+    digitalWrite(PIN_STIMULUS, on ? HIGH : LOW);
+  }
+}
+
+// Console only, while the sampler is idle.
+static void setLedDuty(uint8_t duty) {
+  if (duty < 255 && !g_led_pwm) {
+    digitalWrite(PIN_STIMULUS, LOW);
+    ledcAttachPin(PIN_STIMULUS, LED_PWM_CHANNEL);
+    ledcWrite(LED_PWM_CHANNEL, 0);
+    g_led_pwm = true;
+  } else if (duty == 255 && g_led_pwm) {
+    ledcWrite(LED_PWM_CHANNEL, 0);
+    ledcDetachPin(PIN_STIMULUS);
+    pinMode(PIN_STIMULUS, OUTPUT);
+    digitalWrite(PIN_STIMULUS, LOW);
+    g_led_pwm = false;
+  }
+  g_led_duty = duty;
+}
 
 // One ADC read, timestamped at the midpoint of the conversion call.
 static inline int64_t sample(uint16_t &v) {
@@ -318,11 +348,12 @@ static void printParams(const char *prefix) {
   const auto &d = g_set.det;
   Serial.printf(
       "%smode=%s win_us=%lu delta=%u k=%g hold_us=%lu offset_us=%ld bridge_us=%lu baseline_ms=%lu "
-      "dark=%u bright=%u gap_ms=%lu-%lu timeout_ms=%lu post_ms=%lu stream_ms=%lu\n",
+      "dark=%u bright=%u gap_ms=%lu-%lu timeout_ms=%lu post_ms=%lu stream_ms=%lu led_duty=%u\n",
       prefix, lat::modeName(d.mode), (unsigned long)d.win_us, d.delta, d.k, (unsigned long)d.hold_us,
       (long)g_set.offset_us, (unsigned long)d.bridge_us, (unsigned long)(d.baseline_us / 1000), d.dark,
       d.bright, (unsigned long)g_set.gap_min_ms, (unsigned long)g_set.gap_max_ms,
-      (unsigned long)g_set.timeout_ms, (unsigned long)g_set.post_ms, (unsigned long)g_stream_ms);
+      (unsigned long)g_set.timeout_ms, (unsigned long)g_set.post_ms, (unsigned long)g_stream_ms,
+      g_led_duty);
 }
 
 static void cmdInfo() {
@@ -346,9 +377,10 @@ static void cmdCal() {
                 d.median, b.median, swing, d.raw_sd, d.raw_min, d.raw_max, b.raw_min, b.raw_max,
                 (unsigned long)(d.n + b.n));
   if (swing < static_cast<int>(CAL_MIN_SWING))
-    Serial.println("# warning swing below 200 counts: use a larger R_load (220k/470k) or shield the sensor better");
+    Serial.println("# warning swing below 200 counts: use a larger R_load (up to 2M), shield the sensor "
+                   "better, or check with `trace` (auto-exposure can dim a large spot before cal measures it)");
   if (b.raw_max > CAL_SATURATION)
-    Serial.println("# warning bright level saturates the ADC: use a smaller R_load (47k)");
+    Serial.println("# warning bright level saturates the ADC: use a smaller R_load (1M or 470k)");
   if (swing > 0) {
     g_set.det.dark = d.median;
     g_set.det.bright = b.median;
@@ -507,12 +539,20 @@ static void cmdSet(char *name, char *value) {
   } else if (!strcmp(name, "stream_ms")) {
     ok = parseU32(value, 5, 1000, u);
     if (ok) g_stream_ms = u;
+  } else if (!strcmp(name, "led_duty")) {
+    ok = parseU32(value, 1, 255, u);
+    if (ok) {
+      const bool was_on = g_led_pwm ? ledcRead(LED_PWM_CHANNEL) > 0 : digitalRead(PIN_STIMULUS);
+      setLedDuty(static_cast<uint8_t>(u));
+      if (was_on) stimulus(true);  // keep `led on` lit at the new level
+    }
   } else {
     ok = false;
   }
   if (!ok) {
     Serial.println("# error usage: set <param> <value>; params: mode(rise|half) win_us delta k hold_us "
-                   "bridge_us baseline_ms dark bright gap_min_ms gap_max_ms timeout_ms post_ms stream_ms");
+                   "bridge_us baseline_ms dark bright gap_min_ms gap_max_ms timeout_ms post_ms stream_ms "
+                   "led_duty(1-255)");
     return;
   }
   if (d.baseline_us + 50000 > g_set.gap_min_ms * 1000)
@@ -523,7 +563,7 @@ static void cmdSet(char *name, char *value) {
 static void cmdHelp() {
   Serial.println(
       "# commands: info | cal | run [N] | zero [N] | offset <us> | set <param> <value> | trace | "
-      "stream on|off | help.  Send 's' to stop a run.");
+      "stream on|off | led on|off | help.  Send 's' to stop a run.");
 }
 
 static void handleLine(char *line) {
@@ -567,6 +607,18 @@ static void handleLine(char *line) {
       Serial.println("# stream off");
     } else {
       Serial.println("# error usage: stream on|off");
+    }
+  } else if (!strcmp(cmd, "led")) {
+    // For aiming the camera and sensor. The sampler is idle between commands,
+    // and every trial and `cal` switches the LED off again when it ends.
+    if (a1 && !strcmp(a1, "on")) {
+      stimulus(true);
+      Serial.println("# led on");
+    } else if (a1 && !strcmp(a1, "off")) {
+      stimulus(false);
+      Serial.println("# led off");
+    } else {
+      Serial.println("# error usage: led on|off");
     }
   } else if (!strcmp(cmd, "help") || !strcmp(cmd, "?")) {
     cmdHelp();
@@ -614,6 +666,7 @@ void setup() {
   btStop();
 
   pinMode(PIN_STIMULUS, OUTPUT);
+  ledcSetup(LED_PWM_CHANNEL, LED_PWM_HZ, 8);
   stimulus(false);
   adc1_config_width(ADC_WIDTH_BIT_12);
   adc1_config_channel_atten(static_cast<adc1_channel_t>(SENSOR_ADC1_CHANNEL), ADC_ATTEN_DB_12);

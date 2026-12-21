@@ -24,7 +24,7 @@ statistics.
 | BPW34 photodiode, **clear** package | Not BPW34F/FS (those have an IR filter and barely see a screen) |
 | Bright 5 mm white or red LED | The stimulus |
 | 100–220 Ω resistor | LED series resistor |
-| 100 kΩ resistor (plus 47k / 220k / 470k to tune) | Photodiode load, R_load |
+| 2 MΩ resistor, or two 1 MΩ in series (plus 1M / 470k to tune) | Photodiode load, R_load. See Choosing R_load |
 | Jumper wires, an opaque tube or shroud, tape | Mounting and keeping room light off the sensor |
 
 ## Wiring
@@ -35,13 +35,14 @@ Stimulus:  GPIO19 ──[100–220 Ω]──►|── GND
 
 Sensor:    3V3 ──────────── BPW34 cathode
            BPW34 anode ──┬── GPIO34
-                         └──[R_load 100 kΩ]── GND
+                         └──[R_load 2 MΩ]── GND
 ```
 
 The photodiode is **reverse-biased**: its cathode goes to 3V3. Light makes a photocurrent
 flow, and photocurrent × R_load is the voltage at GPIO34, so a brighter screen reads higher.
-Unlike an LED used as a sensor, the BPW34 delivers µA-level current and responds in about
-100 ns, so the sensor adds no meaningful delay.
+The BPW34 responds in about 100 ns and gives far more current than an LED used as a sensor,
+so the sensor itself adds no meaningful delay. Through a goggle eyepiece the current is still
+small (well under 1 µA on the prototype), which is why R_load is large.
 
 **Find the BPW34's cathode with a multimeter before wiring.** In diode mode, the meter
 reads about 0.6 V when the red probe is on the anode and the black probe on the cathode.
@@ -53,27 +54,58 @@ that conflict for good. The firmware turns Wi-Fi and Bluetooth off.
 
 ### Choosing R_load
 
-`cal` (below) reports the dark and bright levels and suggests a change when needed:
+The voltage at GPIO34 is the photocurrent times R_load, so a dimmer screen needs a larger
+R_load. The ESP32 ADC also reads 0 for anything below about 0.1 V, so a weak signal can
+vanish entirely rather than just read low.
 
-- **Swing below 200 counts** (dim screen): use a larger R_load (220k or 470k), or shield the
-  sensor better.
-- **Bright level above 3900** (the ADC saturates): use a smaller R_load (47k).
+On the prototype (DJI Goggles 3, sensor on the eyepiece):
 
-A larger R_load also makes the sensor slower, but even 470 kΩ with the BPW34's ~70 pF is a
-~33 µs time constant, which is small next to a 1 ms histogram bin.
+| R_load | Result |
+|---|---|
+| 100 kΩ | Only 106 counts even with the LED pressed on the sensor |
+| 500 kΩ (two 1 MΩ in parallel) | 1200 counts on the LED, but 0 from the goggle screen |
+| **2 MΩ (two 1 MΩ in series)** | Goggle screen's first rise reached about 800 counts |
+
+So start at **2 MΩ for goggles**. A brighter display, such as a monitor with the sensor on
+the panel itself, may need less: if the bright level goes above 3900 the ADC saturates, so
+step down to 1 MΩ or 470 kΩ.
+
+A larger R_load makes the sensor slower, but the detector only needs the first 40 counts of
+the rise. At 2 MΩ, with the LED dimmed to goggle brightness, the first sample after the LED
+turned on (about 25 µs) already read 304 counts, and the zero test gave the same 21 µs as at
+500 kΩ. Check this on your own rig with the dimmed zero test (Calibration, step 4).
+
+`cal` (below) reports the dark and bright levels. On a screen it can under-read: see
+Calibration, step 3.
+
+**Shield the sensor from room light.** Unshielded, room lighting added a 60 Hz ripple of
+about ±50 counts. The detector raised its threshold to clear that ripple, which delayed
+detection by up to half a ripple cycle. Tape and dark fabric around the sensor removed it.
 
 ## Mechanical setup
 
-1. **Stimulus LED:** place it in front of the FPV camera so its glow covers a **small spot,
-   about 10–20 % of the frame, near the center**. A sheet of paper in front of the LED makes
-   a soft, even spot. Don't fill the whole frame: a full-frame flash makes video encoders and
-   auto-exposure behave differently from normal flying.
-2. **Sensor:** tape the BPW34 to the goggle lens (or monitor) exactly where that spot appears
-   on screen, inside an opaque tube or shroud so that only the screen reaches it.
-3. **Sensor position matters.** Screens refresh from top to bottom, so a spot lower on the
+1. **Stimulus LED:** place it in front of the FPV camera. A sheet of paper in front of the LED
+   makes a soft, even glow. `led on` holds it on while you aim (`led off` to finish).
+   - **Small spot (preferred):** about 10–20 % of the frame, near the center. A full-frame
+     flash makes video encoders and auto-exposure behave differently from normal flying.
+   - **Large spot (what works on goggles so far):** a goggle eyepiece is a magnifier, so a
+     sensor pressed on it collects light from most of the screen at once. On the prototype a
+     small spot changed that total too little to detect, and a 1–2 cm tube to narrow the
+     sensor's view let through almost nothing at 500 kΩ. With the LED close to the camera so
+     its glow fills most of the frame, detection worked. A large spot narrows the spread of
+     results, because some part of it is always captured and drawn soon after the flash, so
+     label large-spot runs and compare them only with each other.
+2. **Sensor:** put the BPW34 directly on the goggle eyepiece (or the monitor), **chip side
+   facing the screen**, with nothing between them: on the prototype even clear double-sided
+   tape cut the signal to nothing. Shield it from room light with tape and dark fabric.
+3. **Goggles that turn the screen off when nobody is wearing them** (DJI Goggles 3 does)
+   need their face sensor kept triggered. On the Goggles 3 it is not an infrared sensor, so
+   tape over it does nothing; it appears to be capacitive and needs something conductive
+   against it.
+4. **Sensor position matters.** Screens refresh from top to bottom, so a spot lower on the
    screen lights up later in each frame. When comparing systems, keep the spot and sensor in
    the same place.
-4. **Screen at maximum brightness**, with image enhancement off. Brightness controls that work
+5. **Screen at maximum brightness**, with image enhancement off. Brightness controls that work
    by PWM dimming make the screen flicker, which adds error.
 
 ## Firmware
@@ -107,6 +139,7 @@ prints `info`, including the measured sample rate, followed by `# ready`.
 | `set <param> <value>` | Changes a parameter (table below) |
 | `trace` | One trial, printing every raw sample from 50 ms before the stimulus to 100 ms after |
 | `stream on` / `stream off` | Continuous live readings: `V,<t_ms>,<mean>,<min>,<max>` per block |
+| `led on` / `led off` | Holds the stimulus LED on, for aiming the camera and placing the sensor. Combine with `stream on` to watch the reading while you move the sensor. Any `run`, `zero`, `trace` or `cal` turns it off |
 | `help` | Lists the commands |
 
 Output is line-based. Lines starting with `#` are comments and metadata:
@@ -138,6 +171,7 @@ offset. `baseline` and `peak` are in ADC counts (12-bit, 0–4095).
 | `timeout_ms` | 300 | Trial gives up if nothing is detected within this time |
 | `post_ms` | 20 | Sampling continues this long after detection, to find the peak |
 | `stream_ms` | 20 | Block length for `stream on` |
+| `led_duty` | 255 | Stimulus brightness, 1–255. Below 255 the LED is driven by 250 kHz PWM, which the sensor sees as a steady, dimmer light. Use it to run the zero test at the same light level as the screen (see Calibration) |
 
 Parameters reset to defaults on reboot, except the offset. Every run header echoes them, so
 each recorded file records the settings it was made with.
@@ -206,18 +240,24 @@ Do these in order on a new rig:
 1. **Boot blink:** the LED blinks twice at power-up.
 2. **Stream:** `stream on`, then cover and uncover the sensor, or point it at the screen
    while the LED blinks. The values should react. `stream off`.
-3. **Cal:** with the sensor on the goggle and the camera looking at the LED, run `cal`. Swing
-   should be at least 200 counts with the bright level below 3900. Change R_load if `cal`
-   warns.
-4. **Zero test:** hold the sensor directly against the stimulus LED (no camera or goggles),
-   then `zero 50` (or `record --zero`). The median should be **under 0.2 ms**. That residual
+3. **Cal and trace on the screen:** with the sensor on the goggle and the camera looking at
+   the LED, run `cal`, then `trace` (or `latency.py trace`). `cal` measures the bright level
+   0.3–0.8 s after the LED turns on. By then an analog camera's auto-exposure may have
+   darkened a large spot: on the prototype `cal` reported a bright level of 44 while the
+   trace showed the first rise reaching about 860. The trace is what matters: a flat dark
+   baseline, then a clear rise well above the threshold at the detected time. If the dark
+   level pulses, raise `win_us`. If the rise is small or absent, raise R_load. If the bright
+   level goes above 3900, lower it.
+4. **Zero test at screen brightness:** hold the sensor directly against the stimulus LED (no
+   camera or goggles), light-shielded. The LED pressed on the sensor is far brighter than a
+   screen, and a large R_load responds faster to bright light, so dim the LED to match:
+   `led on`, `stream on`, then lower `set led_duty` (1–255) until the reading roughly matches
+   the screen's level from the trace. `stream off`, then `zero 50` (or `record --zero`), then
+   `set led_duty 255` before measuring. The median should be **under 0.2 ms**. That residual
    is the tester's own delay, and `zero` stores its mean as the offset, which is subtracted
-   from later `latency_us` values. Results well above 0.2 ms point to a wiring or detection
-   problem.
-5. **Trace a real trial:** `trace` (or `latency.py trace`) and look at the plot: a flat dark
-   baseline, then a clear rise at the detected time. If the dark level pulses, raise
-   `win_us`.
-6. **Measure:** `run 250` (or `record --n 250`).
+   from later `latency_us` values and survives reboots. Results well above 0.2 ms point to a
+   wiring, shielding or detection problem. Re-run it after any R_load change.
+5. **Measure:** `run 250` (or `record --n 250`).
 
 ## Reading the results
 
