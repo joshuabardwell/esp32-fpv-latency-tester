@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define FW_VERSION "0.1.3"
+#define FW_VERSION "0.2.0"
 
 // ---------------------------------------------------------------------------
 // Wiring (see README.md)
@@ -28,7 +28,8 @@ constexpr int SENSOR_ADC1_CHANNEL = 6;  // GPIO34 = ADC1_CH6; change both togeth
 constexpr const char *SENSOR_ADC = "ADC1_CH6";
 constexpr const char *R_LOAD_NOTE = "2M";  // what the README wiring assumes; edit if you change it
 
-constexpr uint32_t SERIAL_BAUD = 115200;
+// 921600 so a run can send every trial's raw samples (~16 KB of text each) in ~0.2 s.
+constexpr uint32_t SERIAL_BAUD = 921600;
 
 // `set led_duty` dims the stimulus with PWM (8-bit, so 255 is the top of the range,
 // and 255 means plain fully-on). 250 kHz = 4 us per pulse, far shorter than the
@@ -54,3 +55,9 @@ constexpr uint16_t CAL_SATURATION = 3900;
 constexpr uint32_t TRACE_PRE_MS = 50;
 constexpr uint32_t TRACE_POST_MS = 100;
 constexpr uint32_t TRACE_MAX_SAMPLES = 12000;  // 72 KB; enough for 150 ms at up to 80 kHz
+
+// `run` / `zero` raw samples (`set raw 1`, the default): each trial's samples from
+// RAW_PRE_MS before the stimulus to the end of the trial (trigger + post_ms, or
+// the timeout) follow its result line, for processing on the host. Uses the
+// trace ring buffer: 12000 samples hold 100 ms + 300 ms at 23 kHz.
+constexpr uint32_t RAW_PRE_MS = 100;

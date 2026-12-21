@@ -14,6 +14,7 @@
 
 #include "config.h"
 #include "detector.h"
+#include "rawblock.h"
 #include "driver/adc.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -28,7 +29,7 @@ struct Request {
   uint32_t gap_us;      // dark interval before the stimulus
   uint32_t timeout_us;  // trial: give up this long after the stimulus
   uint32_t post_us;     // trial: keep sampling this long after the trigger
-  // trace buffers (owned by the console)
+  // sample ring buffer for trace / raw (owned by the console; null = don't record)
   uint16_t *tr_adc;
   uint32_t *tr_t;
   uint32_t tr_cap;
@@ -47,6 +48,7 @@ struct Result {
   // trial / trace
   bool triggered;
   int32_t raw_us;  // trigger time - stimulus time
+  int32_t arm_us;  // detector arm time - stimulus time (<= 0)
   uint16_t baseline;
   uint16_t threshold;
   uint16_t peak;
@@ -125,7 +127,7 @@ static void doTrialOrTrace(const Request &r, Result &res) {
   const bool trace = r.kind == ReqKind::Trace;
   uint32_t tr_head = 0, tr_n = 0;
   auto record = [&](int64_t t, uint16_t v) {
-    if (!trace) return;
+    if (!r.tr_adc) return;
     uint32_t idx;
     if (tr_n < r.tr_cap) {
       idx = (tr_head + tr_n) % r.tr_cap;
@@ -178,6 +180,7 @@ static void doTrialOrTrace(const Request &r, Result &res) {
 
   res.triggered = g_det.triggered();
   res.raw_us = res.triggered ? static_cast<int32_t>(g_det.triggerTime() - t0) : -1;
+  res.arm_us = static_cast<int32_t>(g_det.t0() - t0);
   res.baseline = g_det.baseline();
   res.threshold = g_det.threshold();
   res.peak = g_det.peak();
@@ -320,6 +323,7 @@ struct Settings {
   uint32_t gap_max_ms = DEFAULT_GAP_MAX_MS;
   uint32_t timeout_ms = DEFAULT_TIMEOUT_MS;
   uint32_t post_ms = DEFAULT_POST_MS;
+  bool raw = true;  // send each trial's raw samples during run / zero
   int32_t offset_us = 0;
 };
 
@@ -347,13 +351,13 @@ static Result execute(const Request &r) {
 static void printParams(const char *prefix) {
   const auto &d = g_set.det;
   Serial.printf(
-      "%smode=%s win_us=%lu delta=%u k=%g hold_us=%lu offset_us=%ld bridge_us=%lu baseline_ms=%lu "
-      "dark=%u bright=%u gap_ms=%lu-%lu timeout_ms=%lu post_ms=%lu stream_ms=%lu led_duty=%u\n",
+      "%smode=%s win_us=%lu delta=%u k=%g hold_us=%lu offset_us=%ld bridge_us=%lu despike=%d baseline_ms=%lu "
+      "dark=%u bright=%u gap_ms=%lu-%lu timeout_ms=%lu post_ms=%lu stream_ms=%lu led_duty=%u raw=%d\n",
       prefix, lat::modeName(d.mode), (unsigned long)d.win_us, d.delta, d.k, (unsigned long)d.hold_us,
-      (long)g_set.offset_us, (unsigned long)d.bridge_us, (unsigned long)(d.baseline_us / 1000), d.dark,
-      d.bright, (unsigned long)g_set.gap_min_ms, (unsigned long)g_set.gap_max_ms,
-      (unsigned long)g_set.timeout_ms, (unsigned long)g_set.post_ms, (unsigned long)g_stream_ms,
-      g_led_duty);
+      (long)g_set.offset_us, (unsigned long)d.bridge_us, d.despike ? 1 : 0,
+      (unsigned long)(d.baseline_us / 1000), d.dark, d.bright, (unsigned long)g_set.gap_min_ms,
+      (unsigned long)g_set.gap_max_ms, (unsigned long)g_set.timeout_ms, (unsigned long)g_set.post_ms,
+      (unsigned long)g_stream_ms, g_led_duty, g_set.raw ? 1 : 0);
 }
 
 static void cmdInfo() {
@@ -396,12 +400,52 @@ static bool stopRequested() {
   return false;
 }
 
+static void serialSink(const char *s, size_t n, void *) { Serial.write(s, n); }
+
+// Oldest ring index at or after `from_us` relative to the stimulus.
+static uint32_t firstFrom(const Request &r, const Result &res, int32_t from_us) {
+  for (uint32_t i = 0; i < res.tr_n; ++i) {
+    uint32_t idx = (res.tr_head + i) % r.tr_cap;
+    if (static_cast<int32_t>(r.tr_t[idx] - res.t0) >= from_us) return i;
+  }
+  return res.tr_n;
+}
+
+// W,<trial>,<n>,<t_first_us>,<arm_us>,<base64 samples>,<crc32 hex>  (see rawblock.h)
+static void printRaw(uint32_t trial, const Request &r, const Result &res) {
+  const uint32_t first = firstFrom(r, res, -static_cast<int32_t>(RAW_PRE_MS) * 1000);
+  const uint32_t n = res.tr_n - first;
+  const int32_t t_first =
+      n ? static_cast<int32_t>(r.tr_t[(res.tr_head + first) % r.tr_cap] - res.t0) : 0;
+  Serial.printf("W,%lu,%lu,%ld,%ld,", (unsigned long)trial, (unsigned long)n, (long)t_first,
+                (long)res.arm_us);
+  lat::RawBlockEncoder enc(serialSink, nullptr);
+  for (uint32_t i = first; i < res.tr_n; ++i) {
+    uint32_t idx = (res.tr_head + i) % r.tr_cap;
+    enc.add(static_cast<int32_t>(r.tr_t[idx] - res.t0), r.tr_adc[idx]);
+  }
+  enc.finish();
+  Serial.printf(",%08lx\n", (unsigned long)enc.crc());
+}
+
 static void cmdRun(uint32_t n, bool zero) {
   if (n == 0 || n > 100000) {
     Serial.println("# error n must be 1..100000");
     return;
   }
   g_streaming = false;
+  uint16_t *raw_adc = nullptr;
+  uint32_t *raw_t = nullptr;
+  if (g_set.raw) {
+    raw_adc = static_cast<uint16_t *>(malloc(sizeof(uint16_t) * TRACE_MAX_SAMPLES));
+    raw_t = static_cast<uint32_t *>(malloc(sizeof(uint32_t) * TRACE_MAX_SAMPLES));
+    if (!raw_adc || !raw_t) {
+      Serial.println("# error not enough memory for raw samples; `set raw 0` to run without them");
+      free(raw_adc);
+      free(raw_t);
+      return;
+    }
+  }
   Serial.printf("# run start n=%lu ", (unsigned long)n);
   printParams("");
   Serial.printf("# run kind=%s fw=%s\n", zero ? "zero" : "run", FW_VERSION);
@@ -414,7 +458,13 @@ static void cmdRun(uint32_t n, bool zero) {
       aborted = true;
       break;
     }
-    Result res = execute(makeRequest(ReqKind::Trial));
+    Request req = makeRequest(ReqKind::Trial);
+    if (raw_adc) {
+      req.tr_adc = raw_adc;
+      req.tr_t = raw_t;
+      req.tr_cap = TRACE_MAX_SAMPLES;
+    }
+    Result res = execute(req);
     if (res.triggered) {
       ++ok;
       sum_raw += res.raw_us;
@@ -424,7 +474,10 @@ static void cmdRun(uint32_t n, bool zero) {
       ++timeouts;
       Serial.printf("T,%lu,timeout\n", (unsigned long)i);
     }
+    if (raw_adc) printRaw(i, req, res);
   }
+  free(raw_adc);
+  free(raw_t);
   Serial.printf("# run end ok=%lu timeout=%lu%s\n", (unsigned long)ok, (unsigned long)timeouts,
                 aborted ? " aborted=1" : "");
   if (zero) {
@@ -452,15 +505,7 @@ static void cmdTrace() {
   }
   Result res = execute(r);
   // Count samples from TRACE_PRE_MS before the stimulus on.
-  const int32_t from = -static_cast<int32_t>(TRACE_PRE_MS) * 1000;
-  uint32_t first = res.tr_n;
-  for (uint32_t i = 0; i < res.tr_n; ++i) {
-    uint32_t idx = (res.tr_head + i) % r.tr_cap;
-    if (static_cast<int32_t>(r.tr_t[idx] - res.t0) >= from) {
-      first = i;
-      break;
-    }
-  }
+  const uint32_t first = firstFrom(r, res, -static_cast<int32_t>(TRACE_PRE_MS) * 1000);
   double rate = res.elapsed_us > 0 ? res.samples * 1e6 / static_cast<double>(res.elapsed_us) : 0;
   Serial.printf("# trace start n=%lu rate_hz=%.0f baseline=%u threshold=%u noise=%.1f ",
                 (unsigned long)(res.tr_n - first), rate, res.baseline, res.threshold, res.noise);
@@ -515,6 +560,12 @@ static void cmdSet(char *name, char *value) {
   } else if (!strcmp(name, "bridge_us")) {
     ok = parseU32(value, 0, 100000, u);
     if (ok) d.bridge_us = u;
+  } else if (!strcmp(name, "despike")) {
+    ok = parseU32(value, 0, 1, u);
+    if (ok) d.despike = u != 0;
+  } else if (!strcmp(name, "raw")) {
+    ok = parseU32(value, 0, 1, u);
+    if (ok) g_set.raw = u != 0;
   } else if (!strcmp(name, "baseline_ms")) {
     ok = parseU32(value, 5, 200, u);
     if (ok) d.baseline_us = u * 1000;
@@ -551,8 +602,8 @@ static void cmdSet(char *name, char *value) {
   }
   if (!ok) {
     Serial.println("# error usage: set <param> <value>; params: mode(rise|half) win_us delta k hold_us "
-                   "bridge_us baseline_ms dark bright gap_min_ms gap_max_ms timeout_ms post_ms stream_ms "
-                   "led_duty(1-255)");
+                   "bridge_us despike(0|1) baseline_ms dark bright gap_min_ms gap_max_ms timeout_ms post_ms stream_ms "
+                   "led_duty(1-255) raw(0|1)");
     return;
   }
   if (d.baseline_us + 50000 > g_set.gap_min_ms * 1000)

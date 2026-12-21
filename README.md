@@ -116,7 +116,7 @@ Requires [PlatformIO](https://platformio.org/) (the VS Code extension or the CLI
 cd firmware
 pio run -e esp32dev                          # build
 pio run -e esp32dev -t upload --upload-port COM5    # flash (use your board's port)
-pio device monitor -b 115200                 # serial console
+pio device monitor -b 921600                 # serial console
 ```
 
 The platform is pinned to `espressif32@6.12.0` (Arduino-ESP32 2.0.17), because the sampler
@@ -127,13 +127,13 @@ uses the ESP-IDF 4.4 ADC driver.
 The stimulus LED **blinks twice**. If it doesn't, check the LED's polarity. The firmware then
 prints `info`, including the measured sample rate, followed by `# ready`.
 
-### Serial commands (115200 baud, one per line)
+### Serial commands (921600 baud, one per line)
 
 | Command | What it does |
 |---|---|
 | `info` | Firmware version, pins, measured sample rate (1 s), current parameters |
 | `cal` | Measures the dark level (LED off) and the bright level (LED on), 500 ms each after a 300 ms settle. Reports levels, noise and swing, warns about a weak or saturated signal, and stores the levels for `half` mode |
-| `run [N]` | N trials (default 250). Send `s` to stop after the current trial |
+| `run [N]` | N trials (default 250). Send `s` to stop after the current trial. Each result line is followed by the trial's raw samples (`W,` line, see below) unless `set raw 0` |
 | `zero [N]` | Same as `run`, but labelled zero-reference. Stores the mean as the offset |
 | `offset <us>` | Sets the offset manually (`offset 0` clears it). Saved in flash |
 | `set <param> <value>` | Changes a parameter (table below) |
@@ -146,14 +146,24 @@ Output is line-based. Lines starting with `#` are comments and metadata:
 
 ```
 # run start n=250 mode=rise win_us=1000 delta=40 k=6 hold_us=300 offset_us=0 bridge_us=10000 ...
-# run kind=run fw=0.1.0
+# run kind=run fw=0.2.0
 R,<trial>,<raw_us>,<latency_us>,<baseline>,<peak>
+W,<trial>,<n>,<t_first_us>,<arm_us>,<base64 samples>,<crc32>
 T,<trial>,timeout
+W,<trial>,...
 # run end ok=248 timeout=2
 ```
 
 `raw_us` is the time from the stimulus to detection. `latency_us` is `raw_us` minus the
 offset. `baseline` and `peak` are in ADC counts (12-bit, 0–4095).
+
+A `W` line holds the trial's raw samples, from 100 ms before the stimulus to the end of
+the trial (detection + `post_ms`, or the timeout): about 3000 samples, sent in ~0.2 s.
+`t_first_us` is the first sample's time and `arm_us` the moment the detector took its
+baseline, both relative to the stimulus. Each sample is 4 bytes, little-endian: `uint16`
+microseconds since the previous sample (0 for the first), then `uint16` ADC value. The bytes
+are base64-encoded; `crc32` (hex) is the zlib CRC-32 of the bytes, so the host can reject a
+damaged line.
 
 ### Parameters (`set`)
 
@@ -165,12 +175,14 @@ offset. `baseline` and `peak` are in ADC counts (12-bit, 0–4095).
 | `k` | 6 | Noise multiplier: the rise must also exceed k × noise |
 | `hold_us` | 300 | The light must still be there this long after the crossing |
 | `bridge_us` | 10000 | Longest dark gap allowed inside one detection (covers PWM down to ~100 Hz) |
+| `despike` | 1 | 1: median of 3 raw samples before detection, which removes one-sample glitches. 0: off, for a screen whose PWM on-phase is only one sample long (see Detection) |
 | `baseline_ms` | 50 | Baseline window before the stimulus |
 | `dark`, `bright` | from `cal` | Levels for `half` mode |
 | `gap_min_ms`, `gap_max_ms` | 400, 900 | Random dark interval before each trial (uniform) |
 | `timeout_ms` | 300 | Trial gives up if nothing is detected within this time |
 | `post_ms` | 20 | Sampling continues this long after detection, to find the peak |
 | `stream_ms` | 20 | Block length for `stream on` |
+| `raw` | 1 | 1: send each trial's raw samples during `run` / `zero`. 0: result lines only |
 | `led_duty` | 255 | Stimulus brightness, 1–255. Below 255 the LED is driven by 250 kHz PWM, which the sensor sees as a steady, dimmer light. Use it to run the zero test at the same light level as the screen (see Calibration) |
 
 Parameters reset to defaults on reboot, except the offset. Every run header echoes them, so
@@ -183,14 +195,21 @@ The ADC is read in a tight loop on core 1, and every sample is timestamped (aim:
 
 1. LED off, then wait a **random 400–900 ms**. A fixed interval would lock the samples to the
    camera's and display's frame timing and bias the result.
-2. **Baseline:** over the last 50 ms before the stimulus, take the median of the
+2. **Despike:** every raw sample is replaced by the median of itself and its two
+   neighbours, keeping its own timestamp. This removes single-sample glitches from the
+   ADC or electrical pickup. A real step still reports its first bright sample. A PWM
+   on-phase only one sample long is lost; if a `trace` shows a screen like that,
+   `set despike 0`.
+3. **Baseline:** over the last 50 ms before the stimulus, take the median of the
    max-filtered signal, and estimate the noise as 1.4826 × MAD.
-3. LED on, timestamp `t0`.
-4. **Trigger** on the first sample where the max-filtered signal exceeds
+4. LED on, timestamp `t0`.
+5. **Trigger** on the first sample where the max-filtered signal exceeds
    `baseline + max(delta, k × noise)` (`rise` mode) or `(dark + bright) / 2` (`half` mode).
    The trigger counts only if the light is still there `hold_us` later, with no dark gap
-   longer than `bridge_us` in between. A single-sample spike fails that test and is ignored.
-5. LED off, and the result line is printed.
+   longer than `bridge_us` in between. A lone spike fails that test, but a spike less than
+   `bridge_us` before the real rise would pass it, and its time would be reported: that is
+   what step 2 prevents.
+6. LED off, and the result line is printed.
 
 **Max filter:** this is a running maximum over `win_us`. On a screen that is dimmed by
 PWM (common on OLED goggles and LCD backlights), it turns the pulses into a steady envelope.
@@ -221,11 +240,43 @@ python latency.py record --port COM5 --n 250 --label "DJI O4 race" --out runs/dj
 python latency.py plot runs/dji.csv                   # histogram + stats PNG
 python latency.py compare runs/dji.csv runs/hdzero.csv --out runs/compare.png
 python latency.py trace --port COM5 --out runs/trace_dji.csv
+python latency.py process runs/dji.raw.npz --set delta=20      # reprocess saved raw samples
+python latency.py profile list                                 # processing profiles
 ```
 
-- `record` writes a CSV whose `#` header holds the label, date, firmware info and every
-  parameter, then saves a PNG next to it. Ctrl-C stops the run after the current trial and
-  keeps what was recorded. `--set win_us=5000` (repeatable) changes parameters first.
+- `record` saves every trial's raw samples in `<out>.raw.npz`, then computes the results
+  CSV from them on the PC with a processing profile (`--profile`, default `default`). The
+  CSV's `#` header holds the label, date, firmware info, the firmware's parameters and the
+  processing parameters, then a PNG is saved next to it. Ctrl-C stops the run after the
+  current trial and keeps what was recorded. `--set win_us=5000` (repeatable) changes
+  firmware parameters first.
+- `process` recomputes results from a `.raw.npz` with a profile, plus `--set NAME=VALUE`
+  overrides for trying other parameters. It writes `<run>_<profile>.csv` (or `--out`), so
+  the original results stay. The header line `# processing ... firmware_match=N/M` compares
+  the result with the firmware's live detection when the parameters are the same (they
+  should all match); `n/a differs=...` names the parameters that differ.
+
+### Raw samples and processing profiles
+
+The firmware still detects live, to end each trial, but the recorded results come from the
+raw samples, processed by `host/detector.py`: a copy of the firmware detector that gives the
+same answer on the same samples (checked by the tests against real traces). So detection
+can be tuned after the fact on runs that are already recorded.
+
+A processing profile is a JSON file in `host/profiles/` holding every detector parameter
+(the `set` parameters: `mode`, `win_us`, `delta`, `k`, `hold_us`, `bridge_us`, `despike`,
+`baseline_ms`, `post_ms`, `timeout_ms`, and `dark` / `bright`, where 0 / 0 means "use the
+run's `cal` levels"). `default` is the firmware defaults and stays unlocked for trying
+things. Once a set of parameters is chosen, save it as a new profile and run
+`latency.py profile lock NAME`: the file then stores a hash of its parameters, and the tool
+refuses to use it if it is edited. Results made with a locked profile name are reproducible;
+to change them, make a new profile.
+
+Processing can only find a rise inside the recorded window: up to `post_ms` after the
+firmware's own detection. Raise `post_ms` on the rig if a profile needs more room.
+
+- Older runs (before firmware 0.2.0, or `set raw 0`) have no raw samples; their CSV holds the
+  firmware's results and says `# processing none`.
 - `plot` draws a histogram in 1 ms bins with min, median, mean with its 95 % confidence
   interval (Student's t), p95, max and standard deviation.
 - `compare` overlays histograms, adds a box plot and prints a summary table.
@@ -279,8 +330,11 @@ Do these in order on a new rig:
 
 ```
 cd firmware && pio test -e native     # detector tests on the PC (needs gcc, e.g. MinGW-w64 on Windows)
-cd host && python -m pytest           # host tool tests
+cd host && python -m pytest           # host tool and Python detector tests
 ```
+
+The Python detector (`host/tests/test_detector.py`) runs the same synthetic cases as the
+firmware tests, and must match the firmware exactly on three real HDZero traces.
 
 The detector tests feed synthetic signals through the real detector code: a clean step,
 Gaussian noise (including 10 s of dark with no false trigger), 240 Hz and 1 kHz PWM at 30 %

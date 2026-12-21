@@ -4,6 +4,8 @@
   python latency.py ports
   python latency.py send   --port COM5 info
   python latency.py record --port COM5 --n 250 --label "DJI O4 race" --out runs/dji.csv
+  python latency.py process runs/dji.raw.npz --profile default --set delta=20
+  python latency.py profile list | show NAME | lock NAME
   python latency.py record --port COM5 --zero --n 50 --label "zero" --out runs/zero.csv
   python latency.py plot runs/dji.csv
   python latency.py compare runs/dji.csv runs/hdzero.csv --out runs/compare.png
@@ -12,20 +14,31 @@
 
 Opening the port does not reset the board (DTR and RTS stay low), so the
 zero offset and `set` parameters survive between commands.
+
+`record` saves every trial's raw samples (<out>.raw.npz) and computes the results CSV
+from them on the PC with a processing profile (host/profiles/), so the same raw data can
+be reprocessed later with `process` and other parameters.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import datetime as _dt
 import math
 import re
 import sys
 import time
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-BAUD = 115200
+import numpy as np
+
+import profiles
+from detector import Params, detect
+
+BAUD = 921600  # firmware 0.2.0 and later
 KV_RE = re.compile(r"(\w+)=(\S+)")
 
 # ----------------------------------------------------------------- parsing
@@ -87,6 +100,8 @@ def parse_run(path: str | Path) -> Run:
                 body = line[1:].strip()
                 if body.startswith("label:"):
                     run.label = body[len("label:"):].strip()
+                elif body.startswith("processing "):
+                    run.meta.update({"proc_" + k: v for k, v in parse_kv(body).items()})
                 elif body.startswith(("run start", "run kind", "run end", "info")):
                     run.meta.update(parse_kv(body))
                 elif ":" in body:
@@ -284,6 +299,166 @@ def plot_trace(tr: Trace, out: Path, title: str = "trace") -> Path:
     return out
 
 
+# --------------------------------------------------------------- raw samples
+
+RAW_FORMAT = "latency-raw-1"
+
+
+class RawBlockError(ValueError):
+    pass
+
+
+@dataclass
+class RawTrial:
+    trial: int
+    arm_us: int        # detector arm time relative to the stimulus (<= 0)
+    t_us: np.ndarray   # int64, relative to the stimulus
+    adc: np.ndarray    # uint16
+
+
+def parse_raw_line(line: str) -> RawTrial:
+    """Decodes a `W,<trial>,<n>,<t_first_us>,<arm_us>,<base64>,<crc32>` line (see
+    firmware/lib/rawblock). Raises RawBlockError if it is damaged."""
+    parts = line.strip().split(",")
+    if len(parts) != 7 or parts[0] != "W":
+        raise RawBlockError(f"malformed raw line ({len(parts)} fields)")
+    try:
+        trial, n, t_first, arm = (int(x) for x in parts[1:5])
+        data = base64.b64decode(parts[5], validate=True)
+        crc = int(parts[6], 16)
+    except ValueError as e:
+        raise RawBlockError(f"malformed raw line: {e}") from None
+    if len(data) != 4 * n:
+        raise RawBlockError(f"trial {trial}: {len(data)} bytes for {n} samples")
+    if zlib.crc32(data) != crc:
+        raise RawBlockError(f"trial {trial}: CRC mismatch")
+    pairs = np.frombuffer(data, dtype="<u2").reshape(-1, 2)
+    t = t_first + np.cumsum(pairs[:, 0].astype(np.int64))  # the first dt is 0
+    return RawTrial(trial, arm, t, pairs[:, 1].copy())
+
+
+@dataclass
+class RawRun:
+    header: list[str]                  # label, recorded, port, info, set and run lines
+    fw_trials: list[Trial]             # the firmware's own live results
+    raw: dict[int, RawTrial]
+    bad_raw: list[int] = field(default_factory=list)  # trials whose raw block was damaged
+
+    def run_params(self) -> dict[str, str]:
+        kv: dict[str, str] = {}
+        for line in self.header:
+            if line.startswith("# run start"):
+                kv.update(parse_kv(line))
+        return kv
+
+
+def save_raw(path: Path, rr: RawRun) -> Path:
+    trials = sorted(rr.raw)
+    starts = np.zeros(len(trials) + 1, dtype=np.int64)
+    for i, n in enumerate(trials):
+        starts[i + 1] = starts[i] + len(rr.raw[n].t_us)
+    fw = rr.fw_trials
+    np.savez_compressed(
+        path,
+        format=np.array(RAW_FORMAT),
+        header=np.array(rr.header, dtype=str),
+        trial=np.array(trials, dtype=np.int32),
+        arm_us=np.array([rr.raw[n].arm_us for n in trials], dtype=np.int32),
+        start=starts,
+        t_us=np.concatenate([rr.raw[n].t_us for n in trials]) if trials else np.zeros(0, np.int64),
+        adc=np.concatenate([rr.raw[n].adc for n in trials]) if trials else np.zeros(0, np.uint16),
+        fw_trial=np.array([t.trial for t in fw], dtype=np.int32),
+        fw_raw_us=np.array([t.raw_us if t.status == "ok" else -1 for t in fw], dtype=np.int64),
+        fw_baseline=np.array([t.baseline if t.status == "ok" else -1 for t in fw], dtype=np.int32),
+        fw_peak=np.array([t.peak if t.status == "ok" else -1 for t in fw], dtype=np.int32),
+        bad_raw=np.array(rr.bad_raw, dtype=np.int32),
+    )
+    return path
+
+
+def load_raw(path: str | Path) -> RawRun:
+    with np.load(path, allow_pickle=False) as z:
+        if str(z["format"]) != RAW_FORMAT:
+            raise ValueError(f"{path}: not a {RAW_FORMAT} file")
+        header = [str(x) for x in z["header"]]
+        starts = z["start"]
+        raw = {}
+        for i, n in enumerate(z["trial"]):
+            a, b = int(starts[i]), int(starts[i + 1])
+            raw[int(n)] = RawTrial(int(n), int(z["arm_us"][i]), z["t_us"][a:b].astype(np.int64), z["adc"][a:b])
+        rr = RawRun(header, [], raw, [int(x) for x in z["bad_raw"]])
+        offset = int(rr.run_params().get("offset_us", 0))
+        for n, r, base, peak in zip(z["fw_trial"], z["fw_raw_us"], z["fw_baseline"], z["fw_peak"]):
+            if r < 0:
+                rr.fw_trials.append(Trial(int(n), "timeout"))
+            else:
+                rr.fw_trials.append(Trial(int(n), "ok", int(r), int(r) - offset, int(base), int(peak)))
+        return rr
+
+
+def run_processing_params(rr: RawRun, p: Params) -> Params:
+    """Calibration levels are measured on the rig (`cal`), not chosen: a profile that leaves
+    dark and bright at 0 takes them from the run's header."""
+    if p.dark == 0 and p.bright == 0:
+        kv = rr.run_params()
+        return p.replace(dark=int(kv.get("dark", 0)), bright=int(kv.get("bright", 0)))
+    return p
+
+
+def process_raw(rr: RawRun, p: Params) -> list[Trial]:
+    """Results for every trial the firmware reported, computed from the raw samples."""
+    offset = int(rr.run_params().get("offset_us", 0))
+    out = []
+    for fw in rr.fw_trials:
+        rt = rr.raw.get(fw.trial)
+        if rt is None:
+            out.append(Trial(fw.trial, "no_raw"))
+            continue
+        d = detect(rt.t_us, rt.adc, p, arm_us=rt.arm_us)
+        if d.triggered:
+            out.append(Trial(fw.trial, "ok", d.trigger_us, d.trigger_us - offset, d.baseline, d.peak))
+        else:
+            out.append(Trial(fw.trial, "timeout"))
+    return out
+
+
+def firmware_check(rr: RawRun, p: Params, trials: list[Trial]) -> str:
+    """Compares processed results with the firmware's live ones, when the parameters match."""
+    fw_p = Params.from_dict(rr.run_params())
+    differ = [k for k in Params.names() if getattr(fw_p, k) != getattr(p, k)]
+    if differ:
+        return f"firmware_match=n/a differs={','.join(differ)}"
+    fw = {t.trial: t for t in rr.fw_trials}
+    have = [t for t in trials if t.status != "no_raw"]
+    same = sum(1 for t in have if (t.status, t.raw_us) == (fw[t.trial].status, fw[t.trial].raw_us))
+    return f"firmware_match={same}/{len(have)}"
+
+
+def write_results(out: Path, head: list[str], trials: list[Trial], tail: list[str]) -> None:
+    with open(out, "w", newline="", encoding="utf-8") as f:
+        for line in head:
+            f.write(line + "\n")
+        w = csv.writer(f)
+        w.writerow(CSV_COLUMNS)
+        for t in trials:
+            w.writerow([t.trial, t.status, t.raw_us, t.latency_us, t.baseline, t.peak])
+        for line in tail:
+            f.write(line + "\n")
+
+
+def processed_csv(rr: RawRun, raw_path: Path, out: Path, prof_name: str, locked: bool, p: Params) -> str:
+    """Processes rr with p and writes the results CSV. Returns the firmware check."""
+    p = run_processing_params(rr, p)
+    trials = process_raw(rr, p)
+    check = firmware_check(rr, p, trials)
+    head = [l for l in rr.header if not l.startswith(("# run end", "# zero"))]
+    head += [f"# processing profile={prof_name} locked={int(locked)} {p.line()}",
+             f"# processing raw={raw_path.name} {check} bad_raw={len(rr.bad_raw)}"]
+    tail = [l for l in rr.header if l.startswith(("# run end", "# zero"))]
+    write_results(out, head, trials, tail)
+    return check
+
+
 # ------------------------------------------------------------------ serial
 
 
@@ -399,11 +574,16 @@ def cmd_record(args):
     port = require_port(args.port)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
+    prof = _load_profile(args.profile)
     board, info = open_board(port)
     header = [f"# label: {args.label}",
               f"# recorded: {_dt.datetime.now().isoformat(timespec='seconds')}",
               f"# port: {port}"]
     header += info
+    trials: list[Trial] = []
+    run_lines: list[str] = []
+    raw: dict[int, RawTrial] = {}
+    bad_raw: list[int] = []
     try:
         for kv in args.set or []:
             name, _, value = kv.partition("=")
@@ -414,10 +594,16 @@ def cmd_record(args):
                 print(line)
             header.extend(lines)
 
-        trials: list[Trial] = []
-        run_lines: list[str] = []
-
         def on_line(line: str):
+            if line.startswith("W,"):
+                try:
+                    rt = parse_raw_line(line)
+                    raw[rt.trial] = rt
+                except RawBlockError as e:
+                    n = line.split(",")[1] if line.count(",") > 1 else "?"
+                    bad_raw.append(int(n) if n.isdigit() else -1)
+                    print(f"  raw samples damaged: {e}")
+                return
             t = parse_result_line(line)
             if t:
                 trials.append(t)
@@ -447,21 +633,82 @@ def cmd_record(args):
     finally:
         board.close()
 
-    with open(out, "w", newline="", encoding="utf-8") as f:
-        for line in header + [l for l in run_lines if l.startswith("# run start") or l.startswith("# run kind")]:
-            f.write(line + "\n")
-        w = csv.writer(f)
-        w.writerow(CSV_COLUMNS)
-        for t in trials:
-            w.writerow([t.trial, t.status, t.raw_us, t.latency_us, t.baseline, t.peak])
-        for line in run_lines:
-            if not (line.startswith("# run start") or line.startswith("# run kind")):
-                f.write(line + "\n")
+    if raw or bad_raw:
+        rr = RawRun(header + run_lines, trials, raw, bad_raw)
+        raw_path = save_raw(out.with_name(out.stem + ".raw.npz"), rr)
+        check = processed_csv(rr, raw_path, out, prof.name, prof.locked, prof.params)
+        print(f"\nRaw samples: {raw_path} ({len(raw)} trials, {len(bad_raw)} damaged)")
+        print(f"Processed with profile {prof.name}: {check}")
+    else:
+        # Firmware without raw samples (`set raw 0`, or before 0.2.0): its own results.
+        head = header + [l for l in run_lines if l.startswith(("# run start", "# run kind"))]
+        head.append("# processing none (firmware results; no raw samples)")
+        tail = [l for l in run_lines if not l.startswith(("# run start", "# run kind"))]
+        write_results(out, head, trials, tail)
+    _report(out, args.no_plot)
+
+
+def _report(out: Path, no_plot: bool):
     run = parse_run(out)
-    print(f"\nSaved {out}")
+    print(f"Saved {out}")
     print(format_stats(compute_stats(run.latencies_ms)))
-    if not args.no_plot and run.latencies_ms:
+    if not no_plot and run.latencies_ms:
         print(f"Plot: {plot_run(run, out.with_suffix('.png'))}")
+
+
+def _load_profile(name: str) -> profiles.Profile:
+    try:
+        return profiles.load(name)
+    except profiles.ProfileError as e:
+        sys.exit(str(e))
+
+
+def _overrides(p: Params, sets: list[str] | None) -> Params:
+    if not sets:
+        return p
+    changes = {}
+    for kv in sets:
+        name, eq, value = kv.partition("=")
+        if not eq or name not in Params.names():
+            sys.exit(f"--set {kv}: expected NAME=VALUE with NAME one of {', '.join(Params.names())}")
+        changes[name] = value
+    try:
+        return p.replace(**changes)
+    except ValueError as e:
+        sys.exit(f"--set: {e}")
+
+
+def cmd_process(args):
+    prof = _load_profile(args.profile)
+    params = _overrides(prof.params, args.set)
+    name = prof.name + ("+set" if args.set else "")
+    locked = prof.locked and not args.set
+    if args.out and len(args.raw) > 1:
+        sys.exit("--out works with one raw file only")
+    for path in map(Path, args.raw):
+        rr = load_raw(path)
+        base = path.name[: -len(".raw.npz")] if path.name.endswith(".raw.npz") else path.stem
+        out = Path(args.out) if args.out else path.with_name(f"{base}_{name.replace('+', '_')}.csv")
+        check = processed_csv(rr, path, out, name, locked, params)
+        print(f"{path.name}: profile {name}, {check}")
+        _report(out, args.no_plot)
+
+
+def cmd_profile(args):
+    try:
+        if args.action == "list":
+            for n in profiles.list_names():
+                prof = profiles.load(n)
+                print(f"{n:<20} {'locked' if prof.locked else 'unlocked':<9} {prof.note}")
+        elif args.action == "show":
+            prof = profiles.load(args.name)
+            print(f"{prof.name} ({'locked' if prof.locked else 'unlocked'}): {prof.note}")
+            print(prof.params.line())
+        elif args.action == "lock":
+            prof = profiles.lock(args.name)
+            print(f"Locked {prof.name}: {prof.params.line()}")
+    except profiles.ProfileError as e:
+        sys.exit(str(e))
 
 
 def cmd_plot(args):
@@ -524,8 +771,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", required=True)
     p.add_argument("--zero", action="store_true", help="zero-reference run: sensor touching the LED; sets the offset")
     p.add_argument("--set", action="append", metavar="PARAM=VALUE", help="firmware `set` before the run (repeatable)")
+    p.add_argument("--profile", default="default", help="processing profile for the results (host/profiles/)")
     p.add_argument("--no-plot", action="store_true")
     p.set_defaults(func=cmd_record)
+
+    p = sub.add_parser("process", help="compute results from saved raw samples with a processing profile")
+    p.add_argument("raw", nargs="+", help="<run>.raw.npz files written by record")
+    p.add_argument("--profile", default="default")
+    p.add_argument("--set", action="append", metavar="PARAM=VALUE",
+                   help="override a profile parameter for this processing (repeatable)")
+    p.add_argument("--out", help="results CSV (one raw file only; default <run>_<profile>.csv)")
+    p.add_argument("--no-plot", action="store_true")
+    p.set_defaults(func=cmd_process)
+
+    p = sub.add_parser("profile", help="list, show or lock processing profiles")
+    p.add_argument("action", choices=["list", "show", "lock"])
+    p.add_argument("name", nargs="?")
+    p.set_defaults(func=cmd_profile)
 
     p = sub.add_parser("plot", help="histogram + stats PNG for each CSV")
     p.add_argument("csv", nargs="+")

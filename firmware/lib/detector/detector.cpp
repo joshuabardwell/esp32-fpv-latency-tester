@@ -71,6 +71,8 @@ void Detector::setParams(const DetectorParams &p) {
 
 void Detector::reset() {
   filter_.reset();
+  med_n_ = 0;
+  last_f_ = 0;
   hist_head_ = 0;
   hist_size_ = 0;
   state_ = State::Pre;
@@ -86,8 +88,30 @@ void Detector::reset() {
   trigger_t_ = 0;
 }
 
+static inline uint16_t median3(uint16_t a, uint16_t b, uint16_t c) {
+  return std::max(std::min(a, b), std::min(std::max(a, b), c));
+}
+
 uint16_t Detector::push(int64_t t_us, uint16_t adc) {
+  if (!p_.despike) return process(t_us, adc);
+  if (med_n_ == 3) {
+    med_t_[0] = med_t_[1];
+    med_v_[0] = med_v_[1];
+    med_t_[1] = med_t_[2];
+    med_v_[1] = med_v_[2];
+    med_n_ = 2;
+  }
+  med_t_[med_n_] = t_us;
+  med_v_[med_n_] = adc;
+  ++med_n_;
+  if (med_n_ < 3) return last_f_;
+  // Centered: the middle sample's time with the median of it and its neighbours.
+  return process(med_t_[1], median3(med_v_[0], med_v_[1], med_v_[2]));
+}
+
+uint16_t Detector::process(int64_t t_us, uint16_t adc) {
   const uint16_t f = filter_.push(t_us, adc);
+  last_f_ = f;
 
   if (state_ == State::Pre) {
     const size_t cap = hist_t_.size();
@@ -104,11 +128,15 @@ uint16_t Detector::push(int64_t t_us, uint16_t adc) {
     return f;
   }
 
+  // With despike on, the first sample processed after arm() was taken before
+  // the stimulus; it belongs to neither the baseline nor the response.
+  if (t_us < t0_) return f;
+
   if (f > peak_) peak_ = f;
   if (state_ == State::Triggered) return f;
 
-  // filtered > threshold first happens on the raw sample that crosses it, so
-  // testing the raw sample here starts the candidate on that same sample.
+  // filtered > threshold first happens on the (despiked) sample that crosses
+  // it, so testing that sample here starts the candidate on the same sample.
   if (adc > threshold_) {
     if (!candidate_) {
       candidate_ = true;

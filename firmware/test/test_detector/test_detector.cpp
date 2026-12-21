@@ -125,7 +125,9 @@ void test_noise_no_false_trigger_in_10s_dark() {
 }
 
 // Bright level PWM-modulated (OLED / backlight dimming), dark level black.
-// Expect the first on-phase sample at or after the step, for every phase.
+// Expect the first on-phase sample at or after the step, for every phase,
+// except that despike drops a one-sample on-phase tail: the first on sample
+// must have an on sample after it.
 void checkPwm(double freq_hz, double duty) {
   const double period = 1e6 / freq_hz;
   Detector d;
@@ -136,7 +138,8 @@ void checkPwm(double freq_hz, double duty) {
       return (t >= step && pwmOn(t, period, duty, phase)) ? BRIGHT : DARK;
     };
     int64_t expected = nextSample(step);
-    while (!pwmOn(expected, period, duty, phase)) expected += DT;
+    while (!(pwmOn(expected, period, duty, phase) && pwmOn(expected + DT, period, duty, phase)))
+      expected += DT;
     int64_t got = runTrial(d, s, T_ARM + 300000);
     TEST_ASSERT_EQUAL_INT64(expected, got);
     TEST_ASSERT_TRUE(got - step <= period);
@@ -182,6 +185,54 @@ void test_spike_then_real_step() {
     return t >= step ? static_cast<double>(BRIGHT) : static_cast<double>(DARK);
   };
   TEST_ASSERT_EQUAL_INT64(nextSample(step), runTrial(d, s, T_ARM + 300000));
+}
+
+// HDZero Goggles 2 case: a one-sample glitch a few ms before the real rise.
+// Without despike the glitch starts a candidate, the rise confirms it within
+// bridge_us, and the glitch time is reported.
+Signal glitchThenStep(int64_t glitch, double step) {
+  return [glitch, step](int64_t t) {
+    if (t == glitch) return 240.0 + DARK;
+    return t >= step ? static_cast<double>(BRIGHT) : static_cast<double>(DARK);
+  };
+}
+
+void test_glitch_before_step_ignored() {
+  Detector d;
+  const double step = T_ARM + 6020.0;
+  for (int64_t glitch : {T_ARM, T_ARM + DT, T_ARM + 1000, T_ARM + 5900}) {
+    TEST_ASSERT_EQUAL_INT64(nextSample(step), runTrial(d, glitchThenStep(glitch, step), T_ARM + 300000));
+  }
+}
+
+void test_glitch_before_step_without_despike_is_reported() {
+  DetectorParams p;
+  p.despike = false;
+  Detector d;
+  d.setParams(p);
+  const int64_t glitch = T_ARM + 1000;
+  TEST_ASSERT_EQUAL_INT64(glitch, runTrial(d, glitchThenStep(glitch, T_ARM + 6020.0), T_ARM + 300000));
+}
+
+// A one-sample dropout right after the rise must not move the reported time.
+void test_dropout_after_step_ignored() {
+  Detector d;
+  const double step = T_ARM + 8010.0;
+  const int64_t drop = nextSample(step) + 2 * DT;
+  Signal s = [&](int64_t t) {
+    if (t == drop) return static_cast<double>(DARK);
+    return t >= step ? static_cast<double>(BRIGHT) : static_cast<double>(DARK);
+  };
+  TEST_ASSERT_EQUAL_INT64(nextSample(step), runTrial(d, s, T_ARM + 300000));
+}
+
+// A stimulus right at the first post-arm sample still reports 0 latency: the
+// despike lag must not drop or shift it.
+void test_step_at_arm_reports_zero() {
+  Detector d;
+  Signal s = [](int64_t t) { return t >= T_ARM ? static_cast<double>(BRIGHT) : static_cast<double>(DARK); };
+  TEST_ASSERT_EQUAL_INT64(T_ARM, runTrial(d, s, T_ARM + 300000));
+  TEST_ASSERT_EQUAL_INT64(0, d.latencyUs());
 }
 
 // LCD-like 5 ms linear rise from dark to 3000.
@@ -261,6 +312,10 @@ int runAllTests() {
   RUN_TEST(test_pwm_dark_level_with_long_window);
   RUN_TEST(test_single_spike_ignored);
   RUN_TEST(test_spike_then_real_step);
+  RUN_TEST(test_glitch_before_step_ignored);
+  RUN_TEST(test_glitch_before_step_without_despike_is_reported);
+  RUN_TEST(test_dropout_after_step_ignored);
+  RUN_TEST(test_step_at_arm_reports_zero);
   RUN_TEST(test_slow_ramp_rise_mode_triggers_early);
   RUN_TEST(test_slow_ramp_half_mode_triggers_at_midpoint);
   RUN_TEST(test_half_mode_without_cal_falls_back_to_rise);
