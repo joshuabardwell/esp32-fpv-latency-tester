@@ -5,6 +5,7 @@
   python latency.py send   --port COM5 info
   python latency.py record --port COM5 --n 250 --label "DJI O4 race" --out runs/dji.csv
   python latency.py process runs/dji.raw.npz --profile default --set delta=20
+  python latency.py curves runs/dji.raw.npz [--trial 12 | --each]
   python latency.py profile list | show NAME | lock NAME
   python latency.py record --port COM5 --zero --n 50 --label "zero" --out runs/zero.csv
   python latency.py plot runs/dji.csv
@@ -346,9 +347,11 @@ class RawRun:
 
     def run_params(self) -> dict[str, str]:
         kv: dict[str, str] = {}
-        for line in self.header:
-            if line.startswith("# run start"):
-                kv.update(parse_kv(line))
+        # The run start line has them all; the earlier ones stand in if it was damaged.
+        for start in ("# info params", "# set ", "# run start"):
+            for line in self.header:
+                if line.startswith(start):
+                    kv.update(parse_kv(line))
         return kv
 
 
@@ -434,16 +437,24 @@ def firmware_check(rr: RawRun, p: Params, trials: list[Trial]) -> str:
     return f"firmware_match={same}/{len(have)}"
 
 
+def comment_line(line: str) -> str:
+    """The line as a CSV comment. A status line damaged on the way from the board may not start
+    with '#' and may hold any bytes; it is kept, but only as a short readable note."""
+    if line.startswith("#") and line.isprintable() and "\ufffd" not in line:
+        return line
+    return "# damaged line from the board: " + ascii(line[:80])
+
+
 def write_results(out: Path, head: list[str], trials: list[Trial], tail: list[str]) -> None:
     with open(out, "w", newline="", encoding="utf-8") as f:
         for line in head:
-            f.write(line + "\n")
+            f.write(comment_line(line) + "\n")
         w = csv.writer(f)
         w.writerow(CSV_COLUMNS)
         for t in trials:
             w.writerow([t.trial, t.status, t.raw_us, t.latency_us, t.baseline, t.peak])
         for line in tail:
-            f.write(line + "\n")
+            f.write(comment_line(line) + "\n")
 
 
 def processed_csv(rr: RawRun, raw_path: Path, out: Path, prof_name: str, locked: bool, p: Params) -> str:
@@ -457,6 +468,83 @@ def processed_csv(rr: RawRun, raw_path: Path, out: Path, prof_name: str, locked:
     tail = [l for l in rr.header if l.startswith(("# run end", "# zero"))]
     write_results(out, head, trials, tail)
     return check
+
+
+# ------------------------------------------------------------------ curves
+
+# Nominal ESP32 curve at 12 dB attenuation: a typical chip, not a calibration of this board.
+# The ADC reads 0 for anything below ADC_FLOOR_V.
+ADC_FLOOR_V = 0.142
+ADC_V_PER_COUNT = 0.0008
+
+
+def adc_volts(adc) -> np.ndarray:
+    return ADC_FLOOR_V + ADC_V_PER_COUNT * np.asarray(adc, dtype=float)
+
+
+def median_curve(curves: list[RawTrial], step_us: int = 50) -> tuple[np.ndarray, np.ndarray]:
+    """Median ADC level at each time, over the span that every curve covers. Trials end at
+    different times (detection + post_ms), and past the first end only the slow ones are left,
+    which would bend the median."""
+    t = np.arange(max(int(c.t_us[0]) for c in curves), min(int(c.t_us[-1]) for c in curves) + 1, step_us)
+    return t, np.median([np.interp(t, c.t_us, c.adc) for c in curves], axis=0)
+
+
+def plot_curves(rr: RawRun, results: list[Trial], out: Path, counts: bool = False,
+                y_max: float | None = None) -> Path:
+    """Sensor signal against time for the trials in `results`, overlaid."""
+    plt = _plt()
+    shown = [(rr.raw[r.trial], r) for r in results if r.trial in rr.raw and len(rr.raw[r.trial].t_us)]
+    found = [(c, r) for c, r in shown if r.status == "ok"]
+    level = np.asarray if counts else adc_volts
+    end = max(int(c.t_us[-1]) for c, _ in (found or shown)) / 1000
+    peak = max(int(c.adc.max()) for c, _ in shown) if y_max is None else y_max
+    top = float(level(max(peak, 50))) * 1.12
+
+    fig, ax = plt.subplots(figsize=(12, 6), dpi=130)
+    ax.axvspan(0, end, color="#ffd54a", alpha=0.16, lw=0)
+    ax.axvline(0, color="#191919", lw=1.2)
+    alpha = 1.0 if len(shown) == 1 else max(0.12, min(0.5, 12 / len(shown)))
+    for c, r in shown:
+        ax.plot(c.t_us / 1000, level(c.adc), lw=0.9 if len(shown) == 1 else 0.6, alpha=alpha,
+                color="#257de0" if r.status == "ok" else "#999999")
+    if len(shown) == 1:
+        c, r = shown[0]
+        title = f"trial {r.trial}"
+        if r.status == "ok":
+            ax.axvline(r.raw_us / 1000, color="#c0392b", lw=1.2, ls="--",
+                       label=f"light detected {r.latency_us / 1000:.2f} ms")
+            ax.legend(loc="upper right")
+        else:
+            title += ", nothing detected"
+    else:
+        ax.plot([], [], color="#257de0", lw=1, label="one trial")
+        if len(found) < len(shown):
+            ax.plot([], [], color="#999999", lw=1, label="nothing detected")
+        title = f"{len(shown)} trials"
+        if found:
+            if len(found) > 1:
+                t, m = median_curve([c for c, _ in found])
+                ax.plot(t / 1000, level(m), color="#191919", lw=2, label="median, while all trials are recording")
+            ax.plot([r.raw_us / 1000 for _, r in found], [top * 0.96] * len(found), "|", color="#257de0",
+                    ms=11, mew=1.2, label="light detected")
+            s = compute_stats([r.latency_us / 1000 for _, r in found])
+            title += f", detected at {s['min']:.1f} to {s['max']:.1f} ms, median {s['median']:.1f} ms"
+        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.11), ncol=4, frameon=False)
+    if not counts:
+        ax.axhspan(0, ADC_FLOOR_V, color="#999999", alpha=0.18, lw=0)
+    ax.set_xlim(-20, end)
+    ax.set_ylim(0, top)
+    ax.grid(color="#e6e6e6", lw=0.7)
+    ax.set_axisbelow(True)
+    ax.set_xlabel("time since the LED turned on (ms); yellow = LED on")
+    ax.set_ylabel("ADC counts (12-bit)" if counts else "sensor voltage (approx.); gray = too dim to read")
+    label = next((l.split(":", 1)[1].strip() for l in rr.header if l.startswith("# label:")), out.stem)
+    ax.set_title(f"{label}\n{title}", loc="left", fontsize=11)
+    fig.tight_layout()
+    fig.savefig(out)
+    plt.close(fig)
+    return out
 
 
 # ------------------------------------------------------------------ serial
@@ -570,6 +658,20 @@ def cmd_send(args):
         board.close()
 
 
+def progress(done: int, total: int, elapsed_s: float) -> str:
+    """"  50/250   20%   3:20 left", from the pace so far."""
+    left = round(elapsed_s / done * (total - done)) if done else 0
+    return f"{done:4d}/{total}  {100 * done // total:3d}%  {left // 60:2d}:{left % 60:02d} left"
+
+
+def lost_trials(trials: list[Trial], run_lines: list[str]) -> list[int]:
+    """Trials the firmware counted in `# run end` whose result line never arrived (of
+    those requested, if that line itself was lost)."""
+    end = next((parse_kv(l) for l in reversed(run_lines) if l.startswith(("# run end", "# host no_run_end"))), {})
+    ran = int(end["requested"]) if "requested" in end else int(end.get("ok", 0)) + int(end.get("timeout", 0))
+    return sorted(set(range(1, ran + 1)) - {t.trial for t in trials})
+
+
 def cmd_record(args):
     port = require_port(args.port)
     out = Path(args.out)
@@ -607,15 +709,16 @@ def cmd_record(args):
             t = parse_result_line(line)
             if t:
                 trials.append(t)
-                if t.status == "ok":
-                    print(f"{t.trial:5d}  {t.latency_us / 1000:7.2f} ms")
-                else:
-                    print(f"{t.trial:5d}  timeout")
+                result = f"{t.latency_us / 1000:7.2f} ms" if t.status == "ok" else "timeout"
+                print(f"{progress(t.trial, args.n, time.monotonic() - started)}   {result}", flush=True)
             elif line.startswith("#"):
                 run_lines.append(line)
                 print(line)
+            elif line.strip():
+                print(f"  unreadable line from the board: {line[:60]!r}")
 
         cmd = f"{'zero' if args.zero else 'run'} {args.n}"
+        started = time.monotonic()
         try:
             board.command(cmd, "# run end", timeout=10.0, echo=on_line)
         except KeyboardInterrupt:
@@ -625,6 +728,12 @@ def cmd_record(args):
                 on_line(line)
                 if line.startswith("# run end"):
                     break
+        except TimeoutError:
+            # The board went quiet without its last line: a lost line must not cost the whole run.
+            if not trials:
+                raise
+            run_lines.append(f"# host no_run_end=1 requested={args.n}")
+            print("\nWARNING: the board's last line never arrived. Keeping the trials that did.")
         # zero: the offset line follows the run end
         if args.zero:
             line = board.readline(2.0)
@@ -633,6 +742,11 @@ def cmd_record(args):
     finally:
         board.close()
 
+    lost = lost_trials(trials, run_lines)
+    if lost:
+        run_lines.append(f"# host lost={len(lost)} trials={','.join(map(str, lost))}")
+        print(f"\nWARNING: {len(lost)} trial(s) never arrived from the board: {', '.join(map(str, lost))}. "
+              f"The results leave them out.")
     if raw or bad_raw:
         rr = RawRun(header + run_lines, trials, raw, bad_raw)
         raw_path = save_raw(out.with_name(out.stem + ".raw.npz"), rr)
@@ -727,6 +841,34 @@ def cmd_compare(args):
     print(f"Plot: {plot_compare(runs, Path(args.out))}")
 
 
+def cmd_curves(args):
+    path = Path(args.raw)
+    rr = load_raw(path)
+    params = run_processing_params(rr, _overrides(_load_profile(args.profile).params, args.set))
+    results = [t for t in process_raw(rr, params) if t.status != "no_raw"]
+    if args.trial:
+        missing = sorted(set(args.trial) - {t.trial for t in results})
+        if missing:
+            sys.exit(f"{path.name}: no raw samples for trial {', '.join(map(str, missing))}")
+        results = [t for t in results if t.trial in args.trial]
+    if not results:
+        sys.exit(f"{path.name}: no raw samples to draw")
+    base = path.name[: -len(".raw.npz")] if path.name.endswith(".raw.npz") else path.stem
+    if args.each:
+        folder = Path(args.out) if args.out else path.with_name(f"{base}_curves")
+        folder.mkdir(parents=True, exist_ok=True)
+        # One vertical scale for all, so the pictures can be compared.
+        y_max = max(int(rr.raw[t.trial].adc.max(initial=0)) for t in results)
+        for t in results:
+            plot_curves(rr, [t], folder / f"trial_{t.trial:04d}.png", args.counts, y_max)
+        print(f"Plots: {len(results)} in {folder}")
+        return
+    suffix = "_curves" + "".join(f"_{n}" for n in sorted(set(args.trial or []))[:5])
+    out = Path(args.out) if args.out else path.with_name(f"{base}{suffix}.png")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    print(f"Plot: {plot_curves(rr, results, out, args.counts)}")
+
+
 def cmd_trace(args):
     if args.replot:
         path = Path(args.replot)
@@ -798,6 +940,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("csv", nargs="+")
     p.add_argument("--out", default="compare.png")
     p.set_defaults(func=cmd_compare)
+
+    p = sub.add_parser("curves", help="plot the recorded signal of every trial, from saved raw samples")
+    p.add_argument("raw", help="<run>.raw.npz file written by record")
+    p.add_argument("--trial", type=int, action="append", metavar="N", help="only this trial (repeatable)")
+    p.add_argument("--each", action="store_true", help="one PNG per trial instead of one overlay")
+    p.add_argument("--counts", action="store_true", help="ADC counts instead of approximate volts")
+    p.add_argument("--profile", default="default", help="processing profile for the detection marks")
+    p.add_argument("--set", action="append", metavar="PARAM=VALUE", help="override a profile parameter (repeatable)")
+    p.add_argument("--out", help="PNG path, or the folder with --each (default: next to the raw file)")
+    p.set_defaults(func=cmd_curves)
 
     p = sub.add_parser("trace", help="capture and plot the raw signal of one trial")
     p.add_argument("--port")

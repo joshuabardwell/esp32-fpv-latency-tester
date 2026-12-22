@@ -1,0 +1,20 @@
+{
+  "note": "For the biased sensor (dark reads about 200, not 0): 60 Hz hum removed, 30-count threshold, 1 ms bridge so the LED's switch-on blip isn't joined to the real rise. Ignores the first 0.5 ms, so don't use it for zero tests. Not for screens with dark gaps over 1 ms (slow PWM). Unlocked until checked on full runs.",
+  "locked": false,
+  "params": {
+    "mode": "rise",
+    "win_us": 1000,
+    "delta": 30,
+    "k": 6.0,
+    "hold_us": 300,
+    "bridge_us": 1000,
+    "despike": 1,
+    "baseline_ms": 50,
+    "dark": 0,
+    "bright": 0,
+    "post_ms": 20,
+    "timeout_ms": 300,
+    "hum_hz": 60,
+    "blank_us": 500
+  }
+}

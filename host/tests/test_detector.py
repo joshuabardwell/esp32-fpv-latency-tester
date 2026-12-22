@@ -11,7 +11,8 @@ import numpy as np
 import pytest
 
 import latency
-from detector import Params, _robust, detect
+import profiles
+from detector import Params, _robust, detect, remove_hum
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -247,3 +248,66 @@ def test_real_trace_despike_difference():
     tr = latency.parse_trace_lines((FIX / "hdzero_trace_30.csv").read_text(encoding="utf-8").splitlines())
     p = Params.from_dict(tr.meta)
     assert detect(tr.t_us, tr.adc, p.replace(despike=0)).trigger_us == tr.detected_us - 744
+
+
+# ------------------------------------------------------------- hum removal
+
+
+def hum(t, phase, freq=60.0):
+    w = 2 * np.pi * freq * 1e-6 * t + phase
+    return 45 * np.sin(w) + 12 * np.sin(2 * w + 1) + 8 * np.sin(3 * w)
+
+
+@pytest.mark.parametrize("phase", [0.0, 1.5, 3.0, 4.5])
+def test_hum_removed_from_ramp(phase):
+    # A slow 100 counts/ms rise from 5 ms, on a 200-count dark level with 60 Hz hum.
+    rng = np.random.default_rng(3)
+    t = np.arange(-100000, 60000, DT)
+    clean = 200 + np.clip((t - 5000) * 0.1, 0, 1500)
+    v = np.rint(clean + hum(t, phase) + rng.normal(0, 4, len(t))).astype(int)
+    d = detect(t, v, Params(delta=30, hum_hz=60))
+    assert d.triggered and d.threshold <= 245
+    assert 5150 <= d.trigger_us <= 5600
+    late = detect(t, v, Params(delta=30))
+    assert late.threshold > 300  # without it, the hum pushes the threshold up
+
+
+def test_hum_removal_no_false_trigger_in_dark():
+    rng = np.random.default_rng(4)
+    t = np.arange(-100000, 310000, DT)
+    v = np.rint(200 + hum(t, 0.7, 60.03) + rng.normal(0, 4, len(t))).astype(int)  # mains drifts a little
+    assert not detect(t, v, Params(delta=30, hum_hz=60)).triggered
+
+
+def test_hum_removal_leaves_clean_signal_alone():
+    t = np.arange(-100000, 40000, DT)
+    v = np.where(t >= 7000, 900, 200)
+    assert np.array_equal(remove_hum(t, v, 60), v)
+
+
+def test_hum_removal_needs_dark_samples():
+    t = np.arange(-20000, 40000, DT)
+    with pytest.raises(ValueError, match="before the stimulus"):
+        remove_hum(t, np.full(len(t), 200), 60)
+    with pytest.raises(ValueError, match="hum_hz"):
+        Params().replace(hum_hz=55)
+
+
+def test_blank_ignores_long_switch_on_blip():
+    # Visor trial 115, 2026-12-22: the blip outlasted hold_us and was reported as 0.00 ms.
+    t = np.arange(-100000, 40000, DT)
+    v = np.where((t >= 0) & (t < 400), 245, 200) + np.where(t >= 6000, 300, 0)
+    p = Params(delta=30, bridge_us=1000)
+    assert detect(t, v, p).trigger_us < 100
+    assert detect(t, v, p.replace(blank_us=500)).trigger_us == t[np.searchsorted(t, 6000)]
+    assert profiles.load("dehum60").params.blank_us == 500
+
+
+def test_dehum60_ignores_led_switch_on_blip():
+    # Real trace, biased sensor. The LED switching on puts a blip at 79 us just over the
+    # 30-count threshold; a 10 ms bridge joins it to the real rise at 4.35 ms.
+    tr = latency.parse_trace_lines((FIX / "biased_trace_blip.csv").read_text(encoding="utf-8").splitlines())
+    p = profiles.load("dehum60").params
+    assert detect(tr.t_us, tr.adc, p).trigger_us == 4353
+    assert detect(tr.t_us, tr.adc, p.replace(bridge_us=10000, blank_us=0)).trigger_us == 79
+    assert tr.detected_us == 5396  # the firmware, with hum in its threshold

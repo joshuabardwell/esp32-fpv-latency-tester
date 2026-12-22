@@ -2,7 +2,8 @@
 
 It follows detector.cpp step by step, including its float32 arithmetic, so that the same
 samples and parameters give the same trigger time, baseline, threshold and peak as the
-firmware. test_detector.py checks this against synthetic signals (mirroring the native
+firmware. `hum_hz` (subtract mains hum first) and `blank_us` (ignore the LED's switch-on blip)
+are additions the firmware doesn't have; both are off by default. test_detector.py checks this against synthetic signals (mirroring the native
 tests) and against real traces with the firmware's own results.
 
 Times are in microseconds relative to the stimulus (LED on = 0).
@@ -19,7 +20,8 @@ F32 = np.float32
 
 @dataclass(frozen=True)
 class Params:
-    """Processing parameters. Names and defaults match the firmware's `set` parameters."""
+    """Processing parameters. Names and defaults match the firmware's `set` parameters,
+    except hum_hz and blank_us, which exist only here."""
 
     mode: str = "rise"       # rise | half
     win_us: int = 1000       # max-filter window
@@ -33,6 +35,8 @@ class Params:
     bright: int = 0
     post_ms: int = 20        # keep sampling this long after the trigger (bounds the peak)
     timeout_ms: int = 300    # give up this long after the stimulus
+    hum_hz: int = 0          # subtract mains hum at this frequency (50 or 60); 0 = off
+    blank_us: int = 0        # ignore this long after the LED turns on (its switch-on blip)
 
     @classmethod
     def names(cls) -> list[str]:
@@ -54,6 +58,8 @@ class Params:
         p = cls(**kw)
         if p.mode not in ("rise", "half"):
             raise ValueError(f"mode must be rise or half, not {p.mode!r}")
+        if p.hum_hz not in (0, 50, 60):
+            raise ValueError(f"hum_hz must be 0, 50 or 60, not {p.hum_hz}")
         return p
 
     def replace(self, **changes) -> "Params":
@@ -74,6 +80,30 @@ class Detection:
     noise: float
     peak: int
     baseline_n: int
+
+
+HUM_HARMONICS = 4
+
+
+def remove_hum(t_us, adc, hum_hz: int, arm_us: int = 0) -> np.ndarray:
+    """Samples with mains hum subtracted.
+
+    Fits hum_hz and its harmonics to the dark samples before arm_us, then subtracts that wave
+    from the whole trial. Nothing after the LED turns on is used for the fit, so the screen's
+    own signal can't leak into it, and the dark level itself is kept.
+    """
+    t = np.asarray(t_us, dtype=float)
+    v = np.asarray(adc, dtype=float)
+    dark = t < arm_us
+    cycle = 1e6 / hum_hz
+    if dark.sum() < 100 or t[dark][-1] - t[dark][0] < 2 * cycle:
+        raise ValueError(f"hum removal needs at least {2 * cycle / 1000:.0f} ms of samples before the stimulus")
+    w = 2 * np.pi * hum_hz * 1e-6 * t
+    waves = np.column_stack([f(h * w) for h in range(1, HUM_HARMONICS + 1) for f in (np.sin, np.cos)])
+    d = v[dark]
+    d[1:-1] = np.median(np.column_stack([d[:-2], d[1:-1], d[2:]]), axis=1)  # ADC glitches would skew the fit
+    coef = np.linalg.lstsq(np.column_stack([np.ones(len(d)), waves[dark]]), d, rcond=None)[0]
+    return np.clip(np.rint(v - waves @ coef[1:]), 0, 4095).astype(np.int64)
 
 
 def _median3(a: int, b: int, c: int) -> int:
@@ -107,6 +137,8 @@ def detect(t_us, adc, p: Params = Params(), arm_us: int = 0) -> Detection:
     arm_us: when the firmware armed the detector, relative to the stimulus (<= 0). Samples
     before it build the baseline; samples from it on are tested.
     """
+    if p.hum_hz:
+        adc = remove_hum(t_us, adc, p.hum_hz, arm_us)
     win, hold, bridge = p.win_us, p.hold_us, p.bridge_us
     post_us, timeout_us = p.post_ms * 1000, p.timeout_ms * 1000
     maxq: deque[tuple[int, int]] = deque()  # (t, v), values decreasing
@@ -133,7 +165,7 @@ def detect(t_us, adc, p: Params = Params(), arm_us: int = 0) -> Detection:
         if not armed:
             hist.append((t, f))
             return
-        if t < arm_us:
+        if t < arm_us or t < p.blank_us:
             return
         if f > peak:
             peak = f

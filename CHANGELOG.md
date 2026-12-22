@@ -2,6 +2,59 @@
 
 Newest first.
 
+## 2026-12-22
+- Goggles 3 + Visor, full run on the biased sensor (`runs/analog_visor_g3_biased_2026-12-22.*`):
+  246 trials (3 lost, 1 damaged over USB), min 4.04, median 5.13, mean 5.27 ms (95 % CI
+  5.18-5.36), p95 6.75, max 7.20 with `dehum60`.
+- The Visor vs Tinkerglass order depends on the brightness that counts as "lit". Visor starts
+  earlier but has a dim, slow start; Tinkerglass overtakes it at about 60-70 counts. Median time
+  to 2 / 10 / 50 % of each goggle's first peak: HDZero 4.40 / 5.50 / 10.82, Tinkerglass 6.60 /
+  8.10 / 15.40, Visor 4.30 / 8.80 / 15.78 ms. Plot: `runs/rise_start_3way_2026-12-22.png`.
+- Host: `blank_us` parameter; `dehum60` ignores the first 0.5 ms, because the LED's switch-on blip
+  outlasted hold_us on Visor trial 115 and was reported as 0.00 ms. No other result changed in
+  the three runs. Not for zero tests.
+- Host: a status line garbled over USB no longer makes `record` crash at the summary; it is kept
+  as a `# damaged line` comment. The Visor run hit this; its raw samples were already saved.
+- Goggles 3 + Tinkerglass, full run on the biased sensor (`runs/analog_tinkerglass_g3_biased_
+  2026-12-22.*`, `dehum60`, post_ms 100): 249 trials (82 lost over USB), min 5.88, median 6.91,
+  mean 7.16 ms (95 % CI 7.02-7.31), p95 9.52, max 10.14, sd 1.16. firmware_match 249/249.
+  2.66 ms above HDZero (95 % CI 2.49-2.82), against 3.96 on the clipped sensor. HDZero's
+  screen reads brighter (first peak ~1770 vs ~1110 counts), which favours it at a fixed
+  threshold; timed at 5 % of each first peak instead, the gap is ~2.35 ms.
+- Host: `record` prints trial number, percent done and time left. Host tests: 66.
+- HDZero Goggles 2, full run on the biased sensor (`runs/analog_hdzero_g2_biased_2026-12-22.*`,
+  profile `dehum60`, post_ms 100): 248 trials, min 3.40, median 4.43, mean 4.50 ms (95 % CI
+  4.42-4.58), p95 5.72, max 6.73, sd 0.65. firmware_match 248/248, steady through the run. No
+  tail: the 2026-12-21 runs' 8-37 ms results did not recur. Delta 20 to 60 gives medians
+  4.30-4.73.
+- Host: `record` now reports trials that never arrived (`# host lost=`) and keeps the run if the
+  board's last line is lost; before, that discarded everything. 2 of the 250 HDZero trials were
+  lost silently (24 and 242). Not the Windows serial buffer: it never held more than 511 bytes,
+  and a trial was lost with a 1 MB buffer too. Host tests: 65.
+- First real run with raw samples: 10 trials, HDZero Goggles 2, biased sensor. 10/10 raw blocks
+  intact, firmware_match 10/10. `dehum60` median 4.74 ms (3.92-5.95); default profile on the
+  same samples 5.55 ms. Delta 20 instead of 30 moves results by 0-0.26 ms.
+- Host: `hum_hz` processing parameter and the `dehum60` profile. Fits 60 Hz and harmonics to the
+  samples before the LED and subtracts them; threshold 30 counts, bridge 1 ms. On 3 biased
+  traces of a lit goggle: 4.35, 3.96, 3.64 ms, against 5.40, 4.48, 4.15 ms from the firmware
+  (its threshold sat 125-143 counts up because of ~100 counts of hum). Tests: host 63, native 25.
+- Decided `dehum60` uses bridge_us 1000 because the LED switching on puts a ~0.2 ms blip in the
+  signal, which a 10 ms bridge joined to the real rise (0.08 ms reported instead of 4.35). The
+  33 older goggle traces give identical results with either bridge. The same mechanism may
+  explain the first HDZero run's 0-3 ms results; it has no raw samples to check.
+- Rig: R_load now returns to a ~0.3 V bias (10k/1k divider) instead of GND, because the
+  plots showed a flat, clipped dark level. Covered, dark reads ~190-200 counts, was 0. Room
+  light had looked like a wiring fault: ~1500-1750 counts with the lights on.
+- All 2026-12-21 goggle results read high by a different amount per goggle, because the start
+  of the rise was hidden (rough guess from one flash each: ~1 ms HDZero, ~3 ms Goggles 3 +
+  Tinkerglass). Don't publish comparisons from them.
+- Host: `latency.py curves <run>.raw.npz` plots the recorded signal of every trial, overlaid
+  with a median, for chosen trials (`--trial`), or one PNG per trial (`--each`). Added so any
+  measurement point can be shown as a voltage curve. Checked on the 30 saved HDZero traces
+  packed as a raw run (detection 30/30 the same as the firmware). Tests: host 55, native 25.
+- The median curve stops where the first trial's recording ends, because after that only the
+  slower trials are left and they would bend it.
+
 ## 2026-12-21
 - Relabelled the Visor run: Visor 0.3.259 with analog mod 0.3.127 (was written x.259 / x.127);
   its CSV label, its PNG and the three-goggle strip plot are updated.

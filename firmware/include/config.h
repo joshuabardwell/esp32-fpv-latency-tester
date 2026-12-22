@@ -12,7 +12,9 @@
 //
 //   Sensor:    3V3 -- BPW34 cathode
 //              BPW34 anode --+-- GPIO34 (ADC1_CH6)
-//                            +-- R_load -- GND
+//                            +-- R_load -- BIAS
+//   Bias:      3V3 -- 10k -- BIAS -- 1k -- GND   (~0.3 V: lifts dark above the
+//              ~0.14 V the ADC reads as 0)
 //
 // The photodiode is reverse-biased: photocurrent x R_load = voltage at GPIO34,
 // so a brighter screen reads higher. R_load is a hardware choice, not a setting:

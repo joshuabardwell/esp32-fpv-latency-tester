@@ -25,6 +25,7 @@ statistics.
 | Bright 5 mm white or red LED | The stimulus |
 | 100–220 Ω resistor | LED series resistor |
 | 2 MΩ resistor, or two 1 MΩ in series (plus 1M / 470k to tune) | Photodiode load, R_load. See Choosing R_load |
+| 10 kΩ and 1 kΩ resistors | Sensor bias, about 0.3 V (see Wiring) |
 | Jumper wires, an opaque tube or shroud, tape | Mounting and keeping room light off the sensor |
 
 ## Wiring
@@ -35,13 +36,22 @@ Stimulus:  GPIO19 ──[100–220 Ω]──►|── GND
 
 Sensor:    3V3 ──────────── BPW34 cathode
            BPW34 anode ──┬── GPIO34
-                         └──[R_load 2 MΩ]── GND
+                         └──[R_load 2 MΩ]── BIAS
+
+Bias:      3V3 ──[10 kΩ]── BIAS ──[1 kΩ]── GND
 ```
+
+**The bias matters.** The ESP32 ADC reads 0 for anything below about 0.14 V. With R_load
+going straight to GND, the dark level and the start of every rise are hidden, and detection
+is late by an amount that depends on how fast the screen brightens. The divider lifts dark to
+about 0.3 V, so it reads about 200 counts and the whole rise is visible. Check it with the
+sensor covered: `stream on` should show about 200. Much more than that means room light is
+getting in (the BPW34 also sees light through its sides and back).
 
 The photodiode is **reverse-biased**: its cathode goes to 3V3. Light makes a photocurrent
 flow, and photocurrent × R_load is the voltage at GPIO34, so a brighter screen reads higher.
 The BPW34 responds in about 100 ns and gives far more current than an LED used as a sensor,
-so the sensor itself adds no meaningful delay. Through a goggle eyepiece the current is still
+so the sensor itself adds little delay. Through a goggle eyepiece the current is still
 small (well under 1 µA on the prototype), which is why R_load is large.
 
 **Find the BPW34's cathode with a multimeter before wiring.** In diode mode, the meter
@@ -73,7 +83,8 @@ step down to 1 MΩ or 470 kΩ.
 A larger R_load makes the sensor slower, but the detector only needs the first 40 counts of
 the rise. At 2 MΩ, with the LED dimmed to goggle brightness, the first sample after the LED
 turned on (about 25 µs) already read 304 counts, and the zero test gave the same 21 µs as at
-500 kΩ. Check this on your own rig with the dimmed zero test (Calibration, step 4).
+500 kΩ. That test can't show the delay from a hidden dark level (see Wiring), because the LED
+turns on almost instantly and a screen doesn't. Check this on your own rig with the dimmed zero test (Calibration, step 4).
 
 `cal` (below) reports the dark and bright levels. On a screen it can under-read: see
 Calibration, step 3.
@@ -242,9 +253,12 @@ python latency.py compare runs/dji.csv runs/hdzero.csv --out runs/compare.png
 python latency.py trace --port COM5 --out runs/trace_dji.csv
 python latency.py process runs/dji.raw.npz --set delta=20      # reprocess saved raw samples
 python latency.py profile list                                 # processing profiles
+python latency.py curves runs/dji.raw.npz                      # signal of every trial, overlaid
+python latency.py curves runs/dji.raw.npz --trial 12           # one trial (repeatable)
+python latency.py curves runs/dji.raw.npz --each               # one PNG per trial
 ```
 
-- `record` saves every trial's raw samples in `<out>.raw.npz`, then computes the results
+- `record` prints its progress and the time left after every trial. It saves every trial's raw samples in `<out>.raw.npz`, then computes the results
   CSV from them on the PC with a processing profile (`--profile`, default `default`). The
   CSV's `#` header holds the label, date, firmware info, the firmware's parameters and the
   processing parameters, then a PNG is saved next to it. Ctrl-C stops the run after the
@@ -255,6 +269,35 @@ python latency.py profile list                                 # processing prof
   the original results stay. The header line `# processing ... firmware_match=N/M` compares
   the result with the firmware's live detection when the parameters are the same (they
   should all match); `n/a differs=...` names the parameters that differ.
+
+- `curves` plots the recorded signal against time from a `.raw.npz`: all trials overlaid with
+  their median curve, chosen trials (`--trial`), or one picture per trial in a
+  `<run>_curves/` folder (`--each`, all on the same vertical scale). By default a trial's
+  recording stops 20 ms after detection; record with `--set post_ms=100` to see more of the
+  signal, and use the same `post_ms` for runs you compare. The LED turns off when a trial's
+  recording ends, so the turn-off isn't shown. Volts are approximate (typical ESP32 curve,
+  not calibrated); `--counts` shows the ADC values.
+
+### Mains hum: the `dehum60` profile
+
+A 2 MΩ sensor picks up mains hum (about 100 counts on the prototype), and the detector raises
+its threshold to clear it, which delays detection. The `dehum60` profile removes it from the
+raw samples on the PC: it fits 60 Hz and its harmonics to the dark samples before the LED turns
+on and subtracts that wave from the whole trial. With the hum gone it uses a 30-count threshold.
+
+```
+python latency.py record --port COM5 --n 250 --profile dehum60 --label "DJI O4 race" --out runs/dji.csv
+python latency.py process runs/dji.raw.npz --profile dehum60       # a run already recorded
+```
+
+- Use it with the biased sensor, and use the same profile for every run you compare.
+- `hum_hz` can be 50 or 60 (0 = off, the default). It exists only on the PC, not in the firmware.
+- Its `bridge_us` is 1 ms instead of 10, because the LED switching on puts a small blip in the
+  first 0.2 ms that a long bridge can join to the real rise. A screen with dark gaps longer
+  than 1 ms (slow PWM) needs a longer bridge.
+- Its `blank_us` ignores the first 0.5 ms after the LED turns on, for the same blip. Use the
+  `default` profile for zero tests, which detect within that time.
+- `curves` still draws the signal as recorded, hum included.
 
 ### Raw samples and processing profiles
 
