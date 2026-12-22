@@ -3,6 +3,8 @@
 Newest first.
 
 ## 2026-12-22
+- README: replaced the text wiring diagram with a pin-by-pin wiring picture (`docs/wiring.svg`) and a
+  schematic (`docs/schematic.svg`), because JB asked for a proper diagram.
 - Goggles 3 + Tinkerglass repeat after the goggles were swapped out and back
   (`runs/analog_tinkerglass_g3_biased_rep2_2026-12-22.*`): 247 trials (2 lost, 1 damaged over
   USB). Mean, first run -> repeat: first light 7.16 -> 7.06, 10 % 8.53 -> 8.43, 50 % 15.13 ->

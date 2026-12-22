@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 790" width="1200" height="790" role="img" font-family="Arial, Helvetica, sans-serif">
+<title>Wiring diagram</title>
+<desc>ESP32 DevKit wired to the stimulus LED and the BPW34 sensor with its bias divider</desc>
+<rect width="1200" height="790" fill="#ffffff"/>
+<text x="40" y="42" font-size="24" fill="#1c2530" text-anchor="start" font-weight="bold">ESP32 latency tester: wiring</text>
+<text x="40" y="66" font-size="14" fill="#5a6673" text-anchor="start">Dots are joints. Every wire goes to a pin named on the board.</text>
+<polyline points="560,140 150,140 150,222" fill="none" stroke="#d32f2f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="380,140 380,164" fill="none" stroke="#d32f2f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="380,212 380,252 560,252" fill="none" stroke="#c99700" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="380,252 380,290" fill="none" stroke="#c99700" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="380,350 380,392 150,392" fill="none" stroke="#7b3fb5" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="150,282 150,418" fill="none" stroke="#7b3fb5" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="150,478 150,504 560,504" fill="none" stroke="#222222" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="139" y="222" width="22" height="60" rx="8" fill="#ead7b0" stroke="#a58a55" stroke-width="1.5"/>
+<rect x="139" y="231" width="22" height="6" rx="0" fill="#7a4320" stroke="none" stroke-width="1.5"/>
+<rect x="139" y="242" width="22" height="6" rx="0" fill="#222222" stroke="none" stroke-width="1.5"/>
+<rect x="139" y="253" width="22" height="6" rx="0" fill="#f08010" stroke="none" stroke-width="1.5"/>
+<rect x="139" y="268" width="22" height="6" rx="0" fill="#c9a227" stroke="none" stroke-width="1.5"/>
+<rect x="139" y="418" width="22" height="60" rx="8" fill="#ead7b0" stroke="#a58a55" stroke-width="1.5"/>
+<rect x="139" y="427" width="22" height="6" rx="0" fill="#7a4320" stroke="none" stroke-width="1.5"/>
+<rect x="139" y="438" width="22" height="6" rx="0" fill="#222222" stroke="none" stroke-width="1.5"/>
+<rect x="139" y="449" width="22" height="6" rx="0" fill="#d02020" stroke="none" stroke-width="1.5"/>
+<rect x="139" y="464" width="22" height="6" rx="0" fill="#c9a227" stroke="none" stroke-width="1.5"/>
+<rect x="369" y="290" width="22" height="60" rx="8" fill="#ead7b0" stroke="#a58a55" stroke-width="1.5"/>
+<rect x="369" y="299" width="22" height="6" rx="0" fill="#d02020" stroke="none" stroke-width="1.5"/>
+<rect x="369" y="310" width="22" height="6" rx="0" fill="#222222" stroke="none" stroke-width="1.5"/>
+<rect x="369" y="321" width="22" height="6" rx="0" fill="#2e8b3d" stroke="none" stroke-width="1.5"/>
+<rect x="369" y="336" width="22" height="6" rx="0" fill="#c9a227" stroke="none" stroke-width="1.5"/>
+<rect x="352" y="160" width="56" height="56" rx="5" fill="#dfeaf0" stroke="#7c929f" stroke-width="1.5"/>
+<rect x="364" y="172" width="32" height="32" rx="2" fill="#2d3b52" stroke="#111" stroke-width="1.5"/>
+<polyline points="369,177 369,199" fill="none" stroke="#9fb2c8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="380" cy="140" r="6" fill="#d32f2f"/>
+<circle cx="380" cy="252" r="6" fill="#c99700"/>
+<circle cx="150" cy="392" r="6" fill="#7b3fb5"/>
+<text x="418" y="170" font-size="13" fill="#d32f2f" text-anchor="start" font-weight="bold">cathode (K)</text>
+<text x="418" y="212" font-size="13" fill="#c99700" text-anchor="start" font-weight="bold">anode (A)</text>
+<text x="340" y="180" font-size="15" fill="#1c2530" text-anchor="end" font-weight="bold">D2  BPW34</text>
+<text x="340" y="198" font-size="13" fill="#5a6673" text-anchor="end">photodiode, clear</text>
+<text x="400" y="314" font-size="15" fill="#1c2530" text-anchor="start" font-weight="bold">R1  2 MΩ  (R_load)</text>
+<text x="400" y="332" font-size="13" fill="#5a6673" text-anchor="start">or two 1 MΩ in series</text>
+<text x="170" y="248" font-size="15" fill="#1c2530" text-anchor="start" font-weight="bold">R2  10 kΩ</text>
+<text x="170" y="444" font-size="15" fill="#1c2530" text-anchor="start" font-weight="bold">R3  1 kΩ</text>
+<text x="170" y="384" font-size="14" fill="#7b3fb5" text-anchor="start" font-weight="bold">BIAS, about 0.3 V</text>
+<text x="250" y="130" font-size="14" fill="#d32f2f" text-anchor="start" font-weight="bold">3V3</text>
+<text x="445" y="243" font-size="14" fill="#c99700" text-anchor="start" font-weight="bold">signal</text>
+<text x="300" y="494" font-size="14" fill="#222222" text-anchor="start" font-weight="bold">GND</text>
+<polyline points="780,336 850,336" fill="none" stroke="#1769c2" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="850" y="325" width="60" height="22" rx="8" fill="#ead7b0" stroke="#a58a55" stroke-width="1.5"/>
+<rect x="859" y="325" width="6" height="22" rx="0" fill="#7a4320" stroke="none" stroke-width="1.5"/>
+<rect x="870" y="325" width="6" height="22" rx="0" fill="#d02020" stroke="none" stroke-width="1.5"/>
+<rect x="881" y="325" width="6" height="22" rx="0" fill="#7a4320" stroke="none" stroke-width="1.5"/>
+<rect x="896" y="325" width="6" height="22" rx="0" fill="#c9a227" stroke="none" stroke-width="1.5"/>
+<polyline points="910,336 1080,336" fill="none" stroke="#1769c2" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="780,308 1080,308" fill="none" stroke="#222222" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1086,298 h 34 a 24,24 0 0 1 0,48 h -34 z" fill="#fff3b8" stroke="#c4a640" stroke-width="2"/>
+<rect x="1080" y="300" width="8" height="50" rx="1" fill="#f3e08c" stroke="#c4a640" stroke-width="1.5"/>
+<polyline points="1088,308 1114,308 1114,318" fill="none" stroke="#8a8f96" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="1088,336 1114,336 1114,327" fill="none" stroke="#8a8f96" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="1152,300 1178,300" fill="none" stroke="#d39a00" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1178,300 1169.9,296.1 1169.9,303.9" fill="#d39a00"/>
+<polyline points="1152,322 1178,322" fill="none" stroke="#d39a00" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1178,322 1169.9,318.1 1169.9,325.9" fill="#d39a00"/>
+<polyline points="1152,344 1178,344" fill="none" stroke="#d39a00" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1178,344 1169.9,340.1 1169.9,347.9" fill="#d39a00"/>
+<text x="1066" y="298" font-size="13" fill="#222222" text-anchor="end" font-weight="bold">cathode (K), flat side</text>
+<text x="1066" y="358" font-size="13" fill="#1769c2" text-anchor="end" font-weight="bold">anode (A), long lead</text>
+<text x="1100" y="252" font-size="15" fill="#1c2530" text-anchor="middle" font-weight="bold">D1  LED</text>
+<text x="1100" y="270" font-size="13" fill="#5a6673" text-anchor="middle">white or red, 5 mm</text>
+<text x="850" y="382" font-size="15" fill="#1c2530" text-anchor="start" font-weight="bold">R4  100–220 Ω</text>
+<text x="850" y="400" font-size="13" fill="#5a6673" text-anchor="start">120 Ω shown</text>
+<rect x="546" y="96" width="248" height="578" rx="10" fill="#23303d" stroke="#0f171f" stroke-width="2"/>
+<rect x="615" y="104" width="110" height="130" rx="4" fill="#c9ced3" stroke="#8b949c" stroke-width="1.5"/>
+<text x="670" y="165" font-size="17" fill="#1c2530" text-anchor="middle" font-weight="bold">ESP32</text>
+<text x="670" y="185" font-size="13" fill="#1c2530" text-anchor="middle">WROOM-32</text>
+<rect x="640" y="642" width="60" height="44" rx="4" fill="#b9bfc5" stroke="#7d868e" stroke-width="1.5"/>
+<text x="670" y="704" font-size="13" fill="#5a6673" text-anchor="middle">USB to PC</text>
+<circle cx="560" cy="140" r="8" fill="#d32f2f" stroke="#fff" stroke-width="2"/>
+<text x="576" y="145" font-size="15" fill="#ffffff" text-anchor="start" font-weight="bold">3V3</text>
+<circle cx="560" cy="168" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="173" font-size="12" fill="#9fadba" text-anchor="start">EN</text>
+<circle cx="560" cy="196" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="201" font-size="12" fill="#9fadba" text-anchor="start">VP</text>
+<circle cx="560" cy="224" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="229" font-size="12" fill="#9fadba" text-anchor="start">VN</text>
+<circle cx="560" cy="252" r="8" fill="#c99700" stroke="#fff" stroke-width="2"/>
+<text x="576" y="257" font-size="15" fill="#ffffff" text-anchor="start" font-weight="bold">34</text>
+<circle cx="560" cy="280" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="285" font-size="12" fill="#9fadba" text-anchor="start">35</text>
+<circle cx="560" cy="308" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="313" font-size="12" fill="#9fadba" text-anchor="start">32</text>
+<circle cx="560" cy="336" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="341" font-size="12" fill="#9fadba" text-anchor="start">33</text>
+<circle cx="560" cy="364" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="369" font-size="12" fill="#9fadba" text-anchor="start">25</text>
+<circle cx="560" cy="392" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="397" font-size="12" fill="#9fadba" text-anchor="start">26</text>
+<circle cx="560" cy="420" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="425" font-size="12" fill="#9fadba" text-anchor="start">27</text>
+<circle cx="560" cy="448" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="453" font-size="12" fill="#9fadba" text-anchor="start">14</text>
+<circle cx="560" cy="476" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="481" font-size="12" fill="#9fadba" text-anchor="start">12</text>
+<circle cx="560" cy="504" r="8" fill="#222222" stroke="#fff" stroke-width="2"/>
+<text x="576" y="509" font-size="15" fill="#ffffff" text-anchor="start" font-weight="bold">GND</text>
+<circle cx="560" cy="532" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="537" font-size="12" fill="#9fadba" text-anchor="start">13</text>
+<circle cx="560" cy="560" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="565" font-size="12" fill="#9fadba" text-anchor="start">D2</text>
+<circle cx="560" cy="588" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="593" font-size="12" fill="#9fadba" text-anchor="start">D3</text>
+<circle cx="560" cy="616" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="621" font-size="12" fill="#9fadba" text-anchor="start">CMD</text>
+<circle cx="560" cy="644" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="576" y="649" font-size="12" fill="#9fadba" text-anchor="start">5V</text>
+<circle cx="780" cy="140" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="145" font-size="12" fill="#9fadba" text-anchor="end">GND</text>
+<circle cx="780" cy="168" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="173" font-size="12" fill="#9fadba" text-anchor="end">23</text>
+<circle cx="780" cy="196" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="201" font-size="12" fill="#9fadba" text-anchor="end">22</text>
+<circle cx="780" cy="224" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="229" font-size="12" fill="#9fadba" text-anchor="end">TX</text>
+<circle cx="780" cy="252" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="257" font-size="12" fill="#9fadba" text-anchor="end">RX</text>
+<circle cx="780" cy="280" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="285" font-size="12" fill="#9fadba" text-anchor="end">21</text>
+<circle cx="780" cy="308" r="8" fill="#222222" stroke="#fff" stroke-width="2"/>
+<text x="764" y="313" font-size="15" fill="#ffffff" text-anchor="end" font-weight="bold">GND</text>
+<circle cx="780" cy="336" r="8" fill="#1769c2" stroke="#fff" stroke-width="2"/>
+<text x="764" y="341" font-size="15" fill="#ffffff" text-anchor="end" font-weight="bold">19</text>
+<circle cx="780" cy="364" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="369" font-size="12" fill="#9fadba" text-anchor="end">18</text>
+<circle cx="780" cy="392" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="397" font-size="12" fill="#9fadba" text-anchor="end">5</text>
+<circle cx="780" cy="420" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="425" font-size="12" fill="#9fadba" text-anchor="end">17</text>
+<circle cx="780" cy="448" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="453" font-size="12" fill="#9fadba" text-anchor="end">16</text>
+<circle cx="780" cy="476" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="481" font-size="12" fill="#9fadba" text-anchor="end">4</text>
+<circle cx="780" cy="504" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="509" font-size="12" fill="#9fadba" text-anchor="end">0</text>
+<circle cx="780" cy="532" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="537" font-size="12" fill="#9fadba" text-anchor="end">2</text>
+<circle cx="780" cy="560" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="565" font-size="12" fill="#9fadba" text-anchor="end">15</text>
+<circle cx="780" cy="588" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="593" font-size="12" fill="#9fadba" text-anchor="end">D1</text>
+<circle cx="780" cy="616" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="621" font-size="12" fill="#9fadba" text-anchor="end">D0</text>
+<circle cx="780" cy="644" r="5" fill="#8d99a5" stroke="none" stroke-width="2"/>
+<text x="764" y="649" font-size="12" fill="#9fadba" text-anchor="end">CLK</text>
+<rect x="40" y="596" width="470" height="160" rx="8" fill="#fff8e1" stroke="#e0b93c" stroke-width="1.5"/>
+<text x="58" y="622" font-size="15" fill="#1c2530" text-anchor="start" font-weight="bold">Check before powering up</text>
+<text x="58" y="646" font-size="14" fill="#1c2530" text-anchor="start">D2 goes in “backwards”: cathode to 3V3, anode to pin 34.</text>
+<text x="58" y="667" font-size="14" fill="#1c2530" text-anchor="start">Find its cathode with a meter in diode mode: it reads about 0.6 V</text>
+<text x="58" y="688" font-size="14" fill="#1c2530" text-anchor="start">with red on the anode and black on the cathode.</text>
+<text x="58" y="709" font-size="14" fill="#1c2530" text-anchor="start">R1 goes to BIAS, not to GND.</text>
+<text x="58" y="730" font-size="14" fill="#1c2530" text-anchor="start">Sensor covered, “stream on” should read about 200.</text>
+<rect x="850" y="596" width="310" height="160" rx="8" fill="#f1f5f9" stroke="#b8c4d0" stroke-width="1.5"/>
+<text x="868" y="622" font-size="15" fill="#1c2530" text-anchor="start" font-weight="bold">Board layout</text>
+<text x="868" y="646" font-size="14" fill="#1c2530" text-anchor="start">38-pin DevKitC shown, USB at the bottom.</text>
+<text x="868" y="667" font-size="14" fill="#1c2530" text-anchor="start">Other boards order the pins differently:</text>
+<text x="868" y="688" font-size="14" fill="#1c2530" text-anchor="start">go by the printed labels (34 may be</text>
+<text x="868" y="709" font-size="14" fill="#1c2530" text-anchor="start">D34 or IO34, and 19 may be D19 or IO19).</text>
+<text x="868" y="730" font-size="14" fill="#1c2530" text-anchor="start">Any GND pin will do.</text>
+</svg>

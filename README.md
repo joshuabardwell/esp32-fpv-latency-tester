@@ -30,16 +30,11 @@ statistics.
 
 ## Wiring
 
-```
-Stimulus:  GPIO19 ──[100–220 Ω]──►|── GND
-                                LED (anode on the resistor side, cathode/flat side to GND)
+![Wiring diagram: ESP32 DevKit pins to the LED, BPW34 and resistors](docs/wiring.svg)
 
-Sensor:    3V3 ──────────── BPW34 cathode
-           BPW34 anode ──┬── GPIO34
-                         └──[R_load 2 MΩ]── BIAS
+The same circuit as a schematic:
 
-Bias:      3V3 ──[10 kΩ]── BIAS ──[1 kΩ]── GND
-```
+![Schematic: BPW34 sensor with bias divider, and stimulus LED](docs/schematic.svg)
 
 **The bias matters.** The ESP32 ADC reads 0 for anything below about 0.14 V. With R_load
 going straight to GND, the dark level and the start of every rise are hidden, and detection

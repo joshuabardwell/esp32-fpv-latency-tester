@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 620" width="1100" height="620" role="img" font-family="Arial, Helvetica, sans-serif">
+<title>Schematic</title>
+<desc>Schematic of the BPW34 sensor, bias divider and stimulus LED on the ESP32</desc>
+<rect width="1100" height="620" fill="#ffffff"/>
+<text x="40" y="42" font-size="24" fill="#1c2530" text-anchor="start" font-weight="bold">ESP32 latency tester: schematic</text>
+<text x="130" y="86" font-size="16" fill="#5a6673" text-anchor="start" font-weight="bold">Sensor and bias</text>
+<text x="820" y="86" font-size="16" fill="#5a6673" text-anchor="start" font-weight="bold">Stimulus</text>
+<rect x="540" y="150" width="190" height="330" rx="0" fill="#f7f9fb" stroke="#1c2530" stroke-width="2"/>
+<text x="635" y="370" font-size="16" fill="#1c2530" text-anchor="middle" font-weight="bold">U1</text>
+<text x="635" y="391" font-size="14" fill="#1c2530" text-anchor="middle">ESP32 DevKit</text>
+<polyline points="635,150 635,136" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="635,136 635,122" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="623,122 647,122" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="635" y="115" font-size="14" fill="#1c2530" text-anchor="middle" font-weight="bold">3V3</text>
+<text x="635" y="170" font-size="13" fill="#1c2530" text-anchor="middle">3V3</text>
+<polyline points="635,480 635,500" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="635,500 635,512" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="621,512 649,512" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="626,518 644,518" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="631,524 639,524" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="635" y="470" font-size="13" fill="#1c2530" text-anchor="middle">GND</text>
+<polyline points="540,280 510,280" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="550" y="285" font-size="13" fill="#1c2530" text-anchor="start">GPIO34</text>
+<text x="550" y="301" font-size="11" fill="#5a6673" text-anchor="start">ADC1_CH6</text>
+<polyline points="730,280 760,280" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="720" y="285" font-size="13" fill="#1c2530" text-anchor="end">GPIO19</text>
+<polyline points="380,150 380,136" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="368,136 392,136" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="380" y="129" font-size="14" fill="#1c2530" text-anchor="middle" font-weight="bold">3V3</text>
+<polyline points="380,150 380,192" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="365,192 395,192" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="380,192 365,218 395,218" fill="#fff" stroke="#1c2530" stroke-width="2"/>
+<polyline points="380,218 380,280 510,280" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="380" cy="280" r="5" fill="#1c2530"/>
+<polyline points="328,178 356,194" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="356,194 350.9,186.6 347.0,193.4" fill="#1c2530"/>
+<polyline points="328,194 356,210" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="356,210 350.9,202.6 347.0,209.4" fill="#1c2530"/>
+<text x="406" y="202" font-size="15" fill="#1c2530" text-anchor="start" font-weight="bold">D2</text>
+<text x="406" y="220" font-size="14" fill="#1c2530" text-anchor="start">BPW34</text>
+<text x="388" y="186" font-size="12" fill="#5a6673" text-anchor="start">K</text>
+<text x="388" y="234" font-size="12" fill="#5a6673" text-anchor="start">A</text>
+<polyline points="380,280 380,305" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="380,305 372,310 388,320 372,330 388,340 372,350 388,360 380,365" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="380,365 380,400 170,400" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="400" y="332" font-size="15" fill="#1c2530" text-anchor="start" font-weight="bold">R1 (R_load)</text>
+<text x="400" y="350" font-size="14" fill="#1c2530" text-anchor="start">2 MΩ</text>
+<polyline points="170,150 170,136" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="158,136 182,136" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="170" y="129" font-size="14" fill="#1c2530" text-anchor="middle" font-weight="bold">3V3</text>
+<polyline points="170,150 170,240" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="170,240 162,245 178,255 162,265 178,275 162,285 178,295 170,300" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="170,300 170,430" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="170" cy="400" r="5" fill="#1c2530"/>
+<polyline points="170,430 162,435 178,445 162,455 178,465 162,475 178,485 170,490" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="170,490 170,500" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="170,500 170,512" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="156,512 184,512" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="161,518 179,518" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="166,524 174,524" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="190" y="267" font-size="15" fill="#1c2530" text-anchor="start" font-weight="bold">R2</text>
+<text x="190" y="285" font-size="14" fill="#1c2530" text-anchor="start">10 kΩ</text>
+<text x="190" y="457" font-size="15" fill="#1c2530" text-anchor="start" font-weight="bold">R3</text>
+<text x="190" y="475" font-size="14" fill="#1c2530" text-anchor="start">1 kΩ</text>
+<text x="190" y="392" font-size="14" fill="#1c2530" text-anchor="start" font-weight="bold">BIAS ≈ 0.3 V</text>
+<polyline points="760,280 810,280" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="810,280 815,272 825,288 835,272 845,288 855,272 865,288 870,280" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="870,280 960,280 960,340" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="840" y="248" font-size="15" fill="#1c2530" text-anchor="middle" font-weight="bold">R4</text>
+<text x="840" y="265" font-size="14" fill="#1c2530" text-anchor="middle">100–220 Ω</text>
+<polygon points="945,340 975,340 960,366" fill="#fff" stroke="#1c2530" stroke-width="2"/>
+<polyline points="945,366 975,366" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="960,366 960,500" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="960,500 960,512" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="946,512 974,512" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="951,518 969,518" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="956,524 964,524" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="984,340 1012,324" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1012,324 1003.0,324.6 1006.9,331.4" fill="#1c2530"/>
+<polyline points="984,356 1012,340" fill="none" stroke="#1c2530" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="1012,340 1003.0,340.6 1006.9,347.4" fill="#1c2530"/>
+<text x="934" y="350" font-size="15" fill="#1c2530" text-anchor="end" font-weight="bold">D1</text>
+<text x="934" y="368" font-size="14" fill="#1c2530" text-anchor="end">LED</text>
+<text x="968" y="334" font-size="12" fill="#5a6673" text-anchor="start">A</text>
+<text x="968" y="382" font-size="12" fill="#5a6673" text-anchor="start">K</text>
+<text x="40" y="590" font-size="14" fill="#5a6673" text-anchor="start">D2 is reverse-biased: more light, higher voltage at GPIO34.   All GND symbols are the same net, and so are all 3V3 symbols.</text>
+</svg>
