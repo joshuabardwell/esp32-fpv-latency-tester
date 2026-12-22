@@ -3,6 +3,33 @@
 Newest first.
 
 ## 2026-12-22
+- Goggles 3 + Tinkerglass repeat after the goggles were swapped out and back
+  (`runs/analog_tinkerglass_g3_biased_rep2_2026-12-22.*`): 247 trials (2 lost, 1 damaged over
+  USB). Mean, first run -> repeat: first light 7.16 -> 7.06, 10 % 8.53 -> 8.43, 50 % 15.13 ->
+  15.10 ms. No false triggers.
+- Average of both runs' means, first light / 10 % / 50 % of the first peak (ms): HDZero 4.43 /
+  5.61 / 10.84, Tinkerglass 7.11 / 8.48 / 15.11, Visor 5.20 / 8.82 / 15.88. No mean moved more
+  than 0.38 ms between runs. Plot: `runs/strip_10pct_two_runs_2026-12-22.png`.
+- 39 recordings of ~350 ms on Tinkerglass (`runs/tinkerglass_g3_long_2026-12-22.*`): the second
+  flash is in every trial and the curves repeat closely, unlike Visor's. Plot:
+  `runs/long_tinkerglass_vs_visor_2026-12-22.png`.
+- Goggles 3 + Visor repeat after the goggles were swapped out and back
+  (`runs/analog_visor_g3_biased_rep2_2026-12-22.*`): 245 trials (3 lost, 2 damaged over USB).
+  Mean, first run -> repeat: first light 5.27 -> 5.14, 10 % 8.75 -> 8.88, 50 % 15.89 -> 15.86 ms.
+- Visor's picture comes back: in 39 recordings of ~350 ms (`runs/visor_g3_long_2026-12-22.*`)
+  every trial settled to the same steady level by ~170 ms. Some trials skip the second flash at
+  ~75-130 ms: 44 of 246 in the first run and 36 of 245 in the repeat (under 330 counts at
+  95-102 ms), 0 in both HDZero runs and in Tinkerglass. Looks like auto exposure hunting;
+  not confirmed.
+- HDZero Goggles 2 repeat after the goggles were swapped out and back
+  (`runs/analog_hdzero_g2_biased_rep2_2026-12-22.*`): 245 trials (3 lost, 2 damaged over USB).
+  Mean, first run -> repeat: first light 4.50 -> 4.36, 10 % 5.73 -> 5.49, 50 % 11.03 -> 10.66 ms.
+  Trial 85 (1.26 ms) is probably a false trigger at the 30-count threshold.
+- At 10 % of the first peak (mean ms): HDZero 5.73, Tinkerglass 8.53, Visor 8.75; the last two
+  don't differ measurably (p = 0.12). Plot: `runs/strip_10pct_3way_2026-12-22.png`.
+- In 47 of 246 Visor trials the picture went nearly dark after the first peak and stayed dark to
+  the end of the recording (~105 ms); 0 on HDZero and Tinkerglass. Cause unknown. The latency
+  results aren't affected.
 - Goggles 3 + Visor, full run on the biased sensor (`runs/analog_visor_g3_biased_2026-12-22.*`):
   246 trials (3 lost, 1 damaged over USB), min 4.04, median 5.13, mean 5.27 ms (95 % CI
   5.18-5.36), p95 6.75, max 7.20 with `dehum60`.
